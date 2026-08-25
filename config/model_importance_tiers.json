@@ -1,0 +1,7 @@
+{
+  "description": "Operator-owned model importance tiers for hierarchical_budget() (see allocation_planning.py). A source_id listed here gets its tier's TIER_MULTIPLIERS weight instead of the default 1.0x 'standard' weight when sizing its per-cell sample quota. Any source_id not listed in any tier below is 'standard'. Edit this file and re-run seed_importance_tiers.py to apply.",
+  "flagship": [],
+  "low_latency": [],
+  "unique_architecture": [],
+  "legacy": []
+}

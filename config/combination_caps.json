@@ -1,0 +1,39 @@
+{
+  "description": "Adjustable per-model-class generation caps: voices x languages x speeds x files-per-combination. Maximum limits, not mandatory targets -- a missing class/key means uncapped, not an error. Edit and redeploy to change; no code change needed.",
+  "commercial": {
+    "max_voices": 20,
+    "max_languages": 10,
+    "max_speeds": 1,
+    "max_files_per_combination": 60
+  },
+  "open_source": {
+    "max_voices": 15,
+    "max_languages": 10,
+    "max_speeds": 1,
+    "max_files_per_combination": 50
+  },
+  "voice_cloning": {
+    "max_source_speakers": 40
+  },
+  "speed_variation_share": 0.3,
+  "prompt_categories": {
+    "open_source": {
+      "conversational": 10,
+      "banking": 10,
+      "random": 10,
+      "names": 5,
+      "numbers": 5,
+      "long": 5,
+      "code_switch": 5
+    },
+    "commercial": {
+      "conversational": 12,
+      "banking": 12,
+      "random": 12,
+      "names": 6,
+      "numbers": 6,
+      "long": 6,
+      "code_switch": 6
+    }
+  }
+}

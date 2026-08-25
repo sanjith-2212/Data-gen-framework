@@ -1,0 +1,47 @@
+{
+  "description": "Near-silent non-lexical utterances for Dataset A (minimal semantic content).",
+  "batches": [
+    {
+      "n": 40,
+      "language": "English",
+      "language_code": "en",
+      "domain": "nonlexical",
+      "scenario": "filler_hum",
+      "emotion": "neutral",
+      "speaking_style": "breathy",
+      "max_chars": 24,
+      "utterance_kind": "near_silent",
+      "speech_variant": "nonlexical",
+      "prompt_version": "near_silent_nonlexical_v1",
+      "notes": "Hums, breaths, and filler sounds only — no real words."
+    },
+    {
+      "n": 40,
+      "language": "English",
+      "language_code": "en",
+      "domain": "nonlexical",
+      "scenario": "sparse_syllable",
+      "emotion": "neutral",
+      "speaking_style": "soft",
+      "max_chars": 20,
+      "utterance_kind": "near_silent",
+      "speech_variant": "nonlexical",
+      "prompt_version": "near_silent_nonlexical_v1",
+      "notes": "One or two nonsense syllables with long pauses implied between sounds."
+    },
+    {
+      "n": 30,
+      "language": "English",
+      "language_code": "en",
+      "domain": "nonlexical",
+      "scenario": "exhale",
+      "emotion": "calm",
+      "speaking_style": "whispered",
+      "max_chars": 18,
+      "utterance_kind": "near_silent",
+      "speech_variant": "nonlexical",
+      "prompt_version": "near_silent_nonlexical_v1",
+      "notes": "Soft exhales, lip smacks, throat clears — still no lexical words."
+    }
+  ]
+}

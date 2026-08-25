@@ -1,0 +1,3 @@
+uri,license,consent_id,language,source_channel,channel_type,retention_policy,transcript
+file:///path/to/clip001.wav,internal-consent,CONSENT-2026-001,en,podcast,podcast,7y,"(optional transcript)"
+https://example.com/clip002.wav,CC-BY-4.0,CONSENT-2026-002,en,youtube,youtube,5y,

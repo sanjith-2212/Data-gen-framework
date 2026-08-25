@@ -1,0 +1,79 @@
+{
+  "description": "Small OSS-friendly starter curriculum for Bark-class models (short EN lines).",
+  "batches": [
+    {
+      "n": 15,
+      "language": "English",
+      "language_code": "en",
+      "domain": "banking",
+      "scenario": "otp_verification",
+      "emotion": "neutral",
+      "speaking_style": "conversational",
+      "max_chars": 140,
+      "notes": "Include a fake 6-digit OTP and last-four of a phone number."
+    },
+    {
+      "n": 15,
+      "language": "English",
+      "language_code": "en",
+      "domain": "banking",
+      "scenario": "balance_inquiry",
+      "emotion": "neutral",
+      "speaking_style": "professional",
+      "max_chars": 140
+    },
+    {
+      "n": 15,
+      "language": "English",
+      "language_code": "en",
+      "domain": "banking",
+      "scenario": "transaction_alert",
+      "emotion": "neutral",
+      "speaking_style": "clear",
+      "max_chars": 160,
+      "notes": "Amounts in rupees; synthetic merchant or store numbers."
+    },
+    {
+      "n": 15,
+      "language": "English",
+      "language_code": "en",
+      "domain": "customer_support",
+      "scenario": "complaint_handling",
+      "emotion": "empathetic",
+      "speaking_style": "conversational",
+      "max_chars": 160
+    },
+    {
+      "n": 10,
+      "language": "English",
+      "language_code": "en",
+      "domain": "customer_support",
+      "scenario": "identity_verification",
+      "emotion": "neutral",
+      "speaking_style": "professional",
+      "max_chars": 150
+    },
+    {
+      "n": 10,
+      "language": "English",
+      "language_code": "en",
+      "domain": "customer_support",
+      "scenario": "call_closing",
+      "emotion": "friendly",
+      "speaking_style": "conversational",
+      "max_chars": 120
+    },
+    {
+      "n": 10,
+      "language": "Hindi-English",
+      "language_code": "hi-en",
+      "domain": "banking",
+      "scenario": "otp_verification",
+      "emotion": "neutral",
+      "speaking_style": "conversational",
+      "max_chars": 160,
+      "code_switch": true,
+      "notes": "Natural Hindi-English code-switching; skip when TTS profile is English-only."
+    }
+  ]
+}

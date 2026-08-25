@@ -1,0 +1,15 @@
+{
+  "description": "Operator-owned held-out TTS source lists for unseen-generator evaluation. Edit before running manifest --split-strategy held_out_source or both.",
+  "train_sources": [
+    "elevenlabs-v2",
+    "bark-oss",
+    "kokoro-82m",
+    "deepgram-aura2"
+  ],
+  "val_sources": [
+    "chatterbox-oss"
+  ],
+  "test_sources": [
+    "vallex-oss"
+  ]
+}

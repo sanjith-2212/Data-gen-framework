@@ -1,0 +1,25 @@
+.ipynb_checkpoints
+*.ipynb
+__pycache__
+.env
+*.db
+outputs/
+logs/
+# Keep markdown handoff docs tracked; ignore local HTML/PDF render artifacts only.
+docs/*.html
+docs/*.pdf
+docs/.artifacts/
+.claude
+.venv/
+manifests/
+.cache/
+.pytest_cache/
+.ruff_cache/
+
+# Run artifacts. `work/` holds staged audio, downloaded weights, isolated
+# virtualenvs and the frozen plan; it is several GB and is rebuilt by
+# `axory plan`. Nothing in here should ever reach the remote.
+work/
+inference_root/
+*.wav
+*.flac

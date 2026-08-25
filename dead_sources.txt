@@ -1,0 +1,32 @@
+# Sources proven unusable by evidence, shared across machines.
+#
+# Each machine keeps its own pipeline.db, so a model that wasted hundreds of
+# attempts on one VM starts with a clean slate on the other and burns the same
+# hours again. Listing it here makes the verdict travel.
+#
+# jarvis_orchestrator.py::_is_proven_dead reads this at startup and skips these
+# during source selection. To re-test one (say a dependency finally shipped a
+# working wheel), delete its line, or set RETRY_DEAD_SOURCES=1 to ignore this
+# file entirely for one run.
+#
+# Counts below are from VM-1's pipeline.db on 2026-07-31: attempts / successes.
+
+# --- Dependency stacks that never import cleanly in an isolated env ---
+hf_coqui_XTTS-v2                          # 930 attempts, 0 ok - pkg_resources/TTS git install unresolvable
+hf_ResembleAI_chatterbox                  # 900 attempts, 0 ok
+chatterbox-oss                            # 4 attempts, 0 ok - same stack as above
+hf_suno_bark                              # 900 attempts, 0 ok
+hf_suno_bark-small                        # 900 attempts, 0 ok
+hf_YatharthS_LuxTTS                       # 900 attempts, 0 ok
+hf_HumeAI_tada-3b-ml                      # 900 attempts, 0 ok
+hf_nvidia_magpie_tts_multilingual_357m    # 900 attempts, 0 ok
+hf_ayousanz_piper-plus-tsukuyomi-chan     # 250 attempts, 0 ok
+vallex-oss                                # 4 attempts, 0 ok
+
+# --- Local-corpus sources with no data present on these machines ---
+common-voice-hi                           # 1004 attempts, 0 ok
+fleurs-hi                                 # 729 attempts, 0 ok
+
+# --- Wedges the GPU: left a server process holding 14GB for 32h on VM-1,
+# --- putting the card into NV_ERR_GPU_IN_FULLCHIP_RESET (needed a reboot).
+kokoro-82m                                # 1009 attempts, 0 ok

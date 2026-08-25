@@ -1,0 +1,6 @@
+{
+  "description": "Operator-owned held-out PROVIDER lists for unseen-provider generalization evaluation, independent of held_out_sources.json (whole models) and held_out_languages.json (whole languages) — a sample can be held out by any combination. Edit before running manifest --split-strategy held_out_provider.",
+  "train_providers": [],
+  "val_providers": [],
+  "test_providers": []
+}

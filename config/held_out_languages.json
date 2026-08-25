@@ -1,0 +1,6 @@
+{
+  "description": "Operator-owned held-out LANGUAGE lists for unseen-language generalization evaluation, independent of held_out_sources.json (whole models) and held_out_providers.json (whole providers) — a sample can be held out by any combination. Edit before running manifest --split-strategy held_out_language.",
+  "train_languages": [],
+  "val_languages": [],
+  "test_languages": []
+}

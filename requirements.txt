@@ -1,0 +1,25 @@
+# Core pipeline dependencies — registry, validator, s3_writer, worker, manifest,
+# real_corpus_adapter, and the existing c_models.py API-based adapters.
+python-dotenv==1.1.1
+numpy==1.26.4
+scipy==1.14.0
+soundfile==0.13.1
+librosa==0.11.0
+pydub==0.25.1
+boto3==1.43.54
+datasets==3.6.0
+requests==2.32.3
+elevenlabs==2.59.0
+anthropic>=0.40.0
+huggingface_hub>=0.26.0
+transformers>=4.40.0
+# Optional family SDKs (hf_tts auto-installs when AUTO_INSTALL_TTS_DEPS=1):
+# qwen-tts
+
+# --------------------------------------------------------------------------
+# Self-hosted TTS extras (os_models.py) are deliberately NOT pinned here:
+# torch needs a platform/CUDA-specific install command (CPU vs GPU wheels
+# come from different index URLs), and bark / chatterbox-tts / TTS are large,
+# heavy installs you likely want to add one model at a time, not all at once.
+# Install them individually as you bring each self-hosted model online.
+# --------------------------------------------------------------------------

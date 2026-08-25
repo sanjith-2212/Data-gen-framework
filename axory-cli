@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Terminal entry point. Uses the project venv regardless of what is active, and
+# sets PYTHONPATH because the package is run from the tree rather than installed.
+set -euo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export PYTHONPATH="$HERE${PYTHONPATH:+:$PYTHONPATH}"
+exec "$HERE/.venv/bin/python" -m axory.cli "$@"

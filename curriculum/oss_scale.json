@@ -1,0 +1,139 @@
+{
+  "description": "Larger weekly curriculum for open-source TTS fleets (Bark, Chatterbox, VALL-E-X, etc.).",
+  "batches": [
+    {
+      "n": 40,
+      "language": "English",
+      "language_code": "en",
+      "domain": "banking",
+      "scenario": "otp_verification",
+      "emotion": "neutral",
+      "speaking_style": "conversational",
+      "max_chars": 150
+    },
+    {
+      "n": 40,
+      "language": "English",
+      "language_code": "en",
+      "domain": "banking",
+      "scenario": "balance_inquiry",
+      "emotion": "neutral",
+      "speaking_style": "professional",
+      "max_chars": 150
+    },
+    {
+      "n": 40,
+      "language": "English",
+      "language_code": "en",
+      "domain": "banking",
+      "scenario": "transaction_alert",
+      "emotion": "neutral",
+      "speaking_style": "clear",
+      "max_chars": 170
+    },
+    {
+      "n": 30,
+      "language": "English",
+      "language_code": "en",
+      "domain": "banking",
+      "scenario": "transfer_confirm",
+      "emotion": "neutral",
+      "speaking_style": "professional",
+      "max_chars": 170
+    },
+    {
+      "n": 30,
+      "language": "English",
+      "language_code": "en",
+      "domain": "banking",
+      "scenario": "card_block",
+      "emotion": "urgent",
+      "speaking_style": "clear",
+      "max_chars": 150
+    },
+    {
+      "n": 40,
+      "language": "English",
+      "language_code": "en",
+      "domain": "customer_support",
+      "scenario": "complaint_handling",
+      "emotion": "empathetic",
+      "speaking_style": "conversational",
+      "max_chars": 180
+    },
+    {
+      "n": 30,
+      "language": "English",
+      "language_code": "en",
+      "domain": "customer_support",
+      "scenario": "identity_verification",
+      "emotion": "neutral",
+      "speaking_style": "professional",
+      "max_chars": 160
+    },
+    {
+      "n": 30,
+      "language": "English",
+      "language_code": "en",
+      "domain": "customer_support",
+      "scenario": "address_update",
+      "emotion": "neutral",
+      "speaking_style": "conversational",
+      "max_chars": 170
+    },
+    {
+      "n": 30,
+      "language": "English",
+      "language_code": "en",
+      "domain": "customer_support",
+      "scenario": "appointment",
+      "emotion": "friendly",
+      "speaking_style": "conversational",
+      "max_chars": 160
+    },
+    {
+      "n": 30,
+      "language": "English",
+      "language_code": "en",
+      "domain": "customer_support",
+      "scenario": "call_closing",
+      "emotion": "friendly",
+      "speaking_style": "conversational",
+      "max_chars": 120
+    },
+    {
+      "n": 40,
+      "language": "English",
+      "language_code": "en",
+      "domain": "phonetic_stress",
+      "scenario": "alphanumeric_ids",
+      "emotion": "neutral",
+      "speaking_style": "clear",
+      "max_chars": 160,
+      "notes": "Include hard spellings, ticket IDs, and mixed letters/numbers."
+    },
+    {
+      "n": 40,
+      "language": "Hindi-English",
+      "language_code": "hi-en",
+      "domain": "banking",
+      "scenario": "otp_verification",
+      "emotion": "neutral",
+      "speaking_style": "conversational",
+      "max_chars": 170,
+      "code_switch": true,
+      "notes": "For multilingual TTS only (skip on English-only OSS models)."
+    },
+    {
+      "n": 30,
+      "language": "Hindi-English",
+      "language_code": "hi-en",
+      "domain": "customer_support",
+      "scenario": "complaint_handling",
+      "emotion": "empathetic",
+      "speaking_style": "conversational",
+      "max_chars": 180,
+      "code_switch": true
+    }
+  ]
+}
