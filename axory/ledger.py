@@ -548,7 +548,12 @@ class Ledger:
                 "ON CONFLICT(kind, subject) DO UPDATE SET reason=excluded.reason, at=excluded.at",
                 (kind, subject, reason[:1000], time.time()),
             )
-        event("skip.recorded", kind=kind, subject=subject, reason=reason[:200])
+        # `skip_kind`, not `kind`: `event`'s first positional parameter is
+        # itself called `kind`, so passing one as a field is a TypeError rather
+        # than an overwrite. This raised for the first time when a model was
+        # asked for a language it had no reference audio for, which no run did
+        # until generation started covering every planned language.
+        event("skip.recorded", skip_kind=kind, subject=subject, reason=reason[:200])
 
     def skips(self, kind: str = "") -> list[sqlite3.Row]:
         if kind:

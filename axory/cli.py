@@ -457,7 +457,7 @@ def cmd_smoke(args: argparse.Namespace) -> int:
                 plans, catalog, ledger=ledger, max_instances=args.max_instances,
                 quick=args.quick, upload=not args.no_upload, guard=guard,
                 clips_per_language=args.clips_per_language,
-                force=args.force,
+                force=args.force, reuse_config=args.reuse_config,
             )
     finally:
         guard.stop()
@@ -636,6 +636,13 @@ def build_parser() -> argparse.ArgumentParser:
                        help="skip the solver's recipe-writing tier")
     smoke.add_argument("--force", action="store_true",
                        help="re-probe models the report already records as ok")
+    smoke.add_argument(
+        "--reuse-config", action="store_true",
+        help="generate with the instance/batch counts the report already "
+             "records instead of climbing the ladder again. Pair with --force, "
+             "which is what gets past the resume skip; intended for a second "
+             "pass that only wants more clips, e.g. --clips-per-language",
+    )
     smoke.add_argument(
         "--no-mps", action="store_true",
         help="do not start the CUDA MPS server; workers sharing a GPU will "

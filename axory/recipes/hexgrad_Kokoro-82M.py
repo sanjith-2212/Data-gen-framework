@@ -17,7 +17,12 @@ contract. "Auto" is a sentinel meaning "caller did not say", not a claim about
 content, so it resolves to English instead of raising — otherwise a perfectly
 good recipe fails its own probe and the model is declared unresolvable.
 """
-PIP_PACKAGES = ["kokoro>=0.9.2", "soundfile", "misaki[en]"]
+# `misaki[en]` alone covers only the Latin-script languages: the Japanese G2P
+# needs `pyopenjtalk` and the Chinese one `ordered_set`, both of which arrive
+# through misaki's own extras. Without them `_LANGUAGES` promises eight
+# languages and delivers six, failing at synthesis with a bare ImportError —
+# which is how ja and zh failed in the first per-language coverage pass.
+PIP_PACKAGES = ["kokoro>=0.9.2", "soundfile", "misaki[en,ja,zh]"]
 
 import numpy as np
 import soundfile as sf

@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import json
 import time
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Optional, Sequence
 
@@ -615,6 +615,7 @@ def run(
     guard: Optional[diskguard.DiskGuard] = None,
     force: bool = False,
     clips_per_language: int = 0,
+    reuse_config: bool = False,
 ) -> list[ModelProbe]:
     """Probe every model, then generate and upload real clips for each.
 
@@ -698,9 +699,28 @@ def run(
             if guard is not None:
                 guard.sweep()
 
-            probe = probe_model(
-                plan, entry, ledger=ledger, max_instances=max_instances, quick=quick
-            )
+            # `existing`, not `previous`: the recorded configuration is still
+            # valid under `--force`, which is the combination this exists for.
+            # A pass that only wants more languages in the bucket should not
+            # spend an hour re-deriving instance counts that did not change,
+            # but it does need `--force` to get past the resume skip.
+            recorded = existing.get(plan.slug) if reuse_config else None
+            if recorded is not None and recorded.status == "ok" and recorded.best_instances:
+                log.info("%s: reusing recorded x%d/b%d (RTF %.2f); skipping the ladder",
+                         plan.slug, recorded.best_instances, recorded.best_batch,
+                         recorded.best_rtf)
+                probe = replace(
+                    recorded,
+                    # This invocation's own upload result, not the last one's.
+                    uploaded_count=0, uploaded_keys=[], measurements=[],
+                )
+            else:
+                if reuse_config:
+                    log.info("%s: nothing usable recorded; climbing the ladder",
+                             plan.slug)
+                probe = probe_model(
+                    plan, entry, ledger=ledger, max_instances=max_instances, quick=quick
+                )
 
             if probe.status == "ok" and uploader is not None:
                 # Rule from the operator: generate as many clips as the instance

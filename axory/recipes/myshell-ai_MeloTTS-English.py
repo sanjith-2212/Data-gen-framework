@@ -96,8 +96,13 @@ PIP_PACKAGES = [
     "unidic-lite",
     "fugashi",
     "pykakasi",
-    # Korean.
+    # Korean. `g2pkk` does not declare `python-mecab-ko`, it probes for it at
+    # call time, prints "you have to install python-mecab-ko" to stdout, and
+    # then hands `annotate()` a None it immediately dereferences — so a missing
+    # Korean tokeniser surfaces as `'NoneType' object has no attribute 'pos'`
+    # from inside g2pkk rather than as an ImportError at load.
     "g2pkk",
+    "python-mecab-ko",
     "jamo",
     # French and Spanish both phonemize through `gruut`.
     "gruut[de,es,fr]",

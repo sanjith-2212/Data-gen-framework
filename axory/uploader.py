@@ -213,9 +213,20 @@ class MetadataWriter:
 
             local = self._local_path(language, model_slug, rejected)
             local.parent.mkdir(parents=True, exist_ok=True)
-            tmp = local.with_suffix(".csv.tmp")
-            tmp.write_bytes(payload)
-            tmp.replace(local)
+            # The temp name carries the thread id because two threads can be
+            # flushing the same (language, model) at once — the periodic
+            # flusher and a close(force=True), say. With one shared
+            # `.csv.tmp` the first `replace` consumes the file and the second
+            # raises FileNotFoundError, which surfaced as ten clips marked
+            # `failed` with an `upload:` reason. Each flush writes a complete
+            # snapshot, so racing renames are harmless once they stop fighting
+            # over the same temp path: last writer wins and is still whole.
+            tmp = local.with_suffix(f".csv.{threading.get_ident():x}.tmp")
+            try:
+                tmp.write_bytes(payload)
+                tmp.replace(local)
+            finally:
+                tmp.unlink(missing_ok=True)
 
             prefix = settings.rejected_prefix if rejected else settings.prefix
             key = f"{prefix}/{language}/{model_slug}/{settings.metadata_filename}"

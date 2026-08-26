@@ -94,7 +94,10 @@ PIP_PACKAGES = [
     "unidic-lite",
     "fugashi",
     "pykakasi",
+    # `g2pkk` probes for `python-mecab-ko` at call time instead of declaring it,
+    # and dereferences the None it falls back to — see the MeloTTS recipe.
     "g2pkk",
+    "python-mecab-ko",
     "jamo",
     "gruut[de,es,fr]",
     "transformers==4.51.3",
