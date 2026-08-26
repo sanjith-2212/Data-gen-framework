@@ -42,12 +42,40 @@ position calls for means the model has slipped a frame, and every code after it
 decodes at the wrong level. Upstream silently drops such frames; this raises, so
 the clip is rejected with a reason instead of being written as noise.
 
-ENGLISH ONLY. The catalog row inherited an eight-language list from the sheet.
-`canopylabs/orpheus-3b-0.1-ft` is the English finetune — its card is `language:
-- en`, and the multilingual work is a separate research collection of
-per-language checkpoints with their own voice names. Asking this checkpoint for
-Spanish yields English phonemes under a Spanish label, so anything but English
-raises.
+SEVEN LANGUAGES, SEVEN CHECKPOINTS. `canopylabs/orpheus-3b-0.1-ft` is the
+English finetune and its card is `language: - en`; the other six languages live
+in the `orpheus-multilingual-research-release` collection as separate
+`3b-<lang>-ft-research_release` repos, each with its own voice names. Asking the
+English checkpoint for Spanish yields English phonemes under a Spanish label, so
+this recipe routes each request to the checkpoint that was trained for it and
+raises for a language no checkpoint covers.
+
+  en -> canopylabs/orpheus-3b-0.1-ft          (the id the catalog passes in)
+  de -> canopylabs/3b-de-ft-research_release
+  fr -> canopylabs/3b-fr-ft-research_release
+  es -> canopylabs/3b-es_it-ft-research_release
+  it -> canopylabs/3b-es_it-ft-research_release   (one checkpoint, two languages)
+  zh -> canopylabs/3b-zh-ft-research_release
+  ko -> canopylabs/3b-ko-ft-research_release
+  hi -> canopylabs/3b-hi-ft-research_release
+
+ONE CHECKPOINT RESIDENT AT A TIME. Seven 3B models in bf16 is ~46 GB per worker,
+which would cost the instance ladder most of its rungs for no benefit: the
+planner emits slices grouped by language, so a worker sees all of `en`, then all
+of `zh`, and so on. The cache therefore holds exactly one model and swaps when
+the language moves to a different repo — six swaps over the whole run, and none
+at all within a language. Tokenizers are kept for every language, being small.
+The cache is keyed by *repo* rather than language so the Spanish/Italian
+boundary costs nothing.
+
+A batch may still straddle a boundary, since the pool fills batches from a
+stream that does not know where the language changes. `_run` groups the batch by
+checkpoint and generates each group separately, so a straddling batch costs one
+extra swap rather than producing Italian in a Spanish voice.
+
+VOICE NAMES ARE PER LANGUAGE, and they are the whole conditioning signal: the
+prompt is `f"{name}: {text}"` and the finetunes were trained on their own name
+sets. Only the English names are confirmed; see the note on `_VOICES`.
 
 REPETITION PENALTY IS NOT OPTIONAL. Upstream: "`repetition_penalty>=1.1` is
 required for stable generations." Without it the model loops a frame until the
@@ -82,8 +110,46 @@ _AUDIO_EOS = 128258
 # value is irrelevant beyond not colliding with a real one.
 _PAD_ID = 128263
 
-# Upstream's English voice list, in its stated order of conversational realism.
-_VOICES = ("tara", "leah", "jess", "leo", "dan", "mia", "zac", "zoe")
+# The checkpoint that speaks each language. `en` is a sentinel rather than a
+# literal: the catalog owns the English repo id and passes it to `load`, so
+# hard-coding it here would let the two disagree silently.
+_EN = ""
+_CHECKPOINTS = {
+    "en": _EN,
+    "de": "canopylabs/3b-de-ft-research_release",
+    "fr": "canopylabs/3b-fr-ft-research_release",
+    "es": "canopylabs/3b-es_it-ft-research_release",
+    "it": "canopylabs/3b-es_it-ft-research_release",
+    "zh": "canopylabs/3b-zh-ft-research_release",
+    "ko": "canopylabs/3b-ko-ft-research_release",
+    "hi": "canopylabs/3b-hi-ft-research_release",
+}
+
+# The English list is upstream's own, in its stated order of conversational
+# realism, and is exercised by the smoke run. The other six are NOT VERIFIED:
+# Canopy documents them nowhere it still serves — the README points at a blog
+# page that is now a client-rendered shell, and the model cards say nothing — so
+# they are transcribed from third-party documentation and the checkpoints that
+# would settle the question are gated. An unknown prefix does not raise; it just
+# produces an arbitrary speaker, so a wrong name here degrades quietly.
+#
+# Intelligibility does not test a name. Three English clips per name were
+# transcribed with Whisper and scored as CER against the input text, including
+# an invented control (`qxzvbn`): every real voice scored 0.00-0.02 and so did
+# the control, because the finetune reads the line cleanly whatever prefix it is
+# given. Checking a name means checking *speaker identity* — clips sharing a
+# name must cluster under a speaker embedding, and a bogus name must not — so
+# run that, not CER, once the multilingual repos open.
+_VOICES = {
+    "en": ("tara", "leah", "jess", "leo", "dan", "mia", "zac", "zoe"),
+    "de": ("jana", "thomas", "max"),
+    "fr": ("pierre", "amelie", "marie"),
+    "es": ("javi", "sergio", "maria"),
+    "it": ("pietro", "giulia", "carlo"),
+    "zh": ("长乐", "白芷"),
+    "ko": ("유나", "준서"),
+    "hi": ("ऋतिका",),
+}
 
 _TEMPERATURE = 0.6
 _TOP_P = 0.8
@@ -94,80 +160,126 @@ _REPETITION_PENALTY = 1.1
 # rejected anyway, and rejected clips still cost their generation time.
 _MAX_NEW_TOKENS = 1200
 
-_SUPPORTED = {"en"}
 _UNSPECIFIED = {"", "auto", "default", "und", "unknown", "none"}
 
 
 class _Runtime:
-    def __init__(self, model, tokenizer, snac, device, rate):
-        self.model = model
-        self.tokenizer = tokenizer
+    """One SNAC decoder, every tokenizer, and exactly one language model.
+
+    See the docstring: holding all seven checkpoints would cost ~46 GB per
+    worker to save six loads over a 55-hour run.
+    """
+
+    def __init__(self, base_repo: str, snac, device, rate):
+        self.base_repo = base_repo
         self.snac = snac
         self.device = device
         self.rate = rate
+        self.repo = ""
+        self.model = None
+        self.tokenizer = None
+        self._tokenizers = {}
+
+    def repo_for(self, language: str) -> str:
+        return _CHECKPOINTS[language] or self.base_repo
+
+    def _tokenizer(self, repo: str):
+        if repo not in self._tokenizers:
+            from transformers import AutoTokenizer
+
+            tokenizer = AutoTokenizer.from_pretrained(repo)
+            # Batched generation on a decoder-only model has to pad on the left,
+            # or the pad run sits between the prompt and the first generated
+            # token.
+            tokenizer.padding_side = "left"
+            _check_numbering(tokenizer, repo)
+            self._tokenizers[repo] = tokenizer
+        return self._tokenizers[repo]
+
+    def select(self, language: str) -> None:
+        """Make `self.model` the checkpoint for `language`, loading if needed."""
+        import torch
+        from transformers import AutoModelForCausalLM
+
+        repo = self.repo_for(language)
+        if repo == self.repo and self.model is not None:
+            return
+
+        if self.model is not None:
+            print(f"  [orpheus] swapping {self.repo} -> {repo} for {language}")
+            self.model = None
+            self.repo = ""
+            if str(self.device).startswith("cuda"):
+                torch.cuda.empty_cache()
+
+        model = AutoModelForCausalLM.from_pretrained(
+            repo,
+            dtype=torch.bfloat16 if self.device != "cpu" else torch.float32,
+        ).to(self.device)
+        model.eval()
+        model.generation_config.pad_token_id = _PAD_ID
+        self.model = model
+        self.tokenizer = self._tokenizer(repo)
+        self.repo = repo
 
 
-def _language(language: str) -> str:
-    requested = (language or "").strip().lower()
-    if requested in _UNSPECIFIED:
-        # The solver probes with "Auto" before any slice exists; English is both
-        # the answer and the only thing this checkpoint can do.
-        return "en"
-    code = requested.split("-")[0]
-    if code not in _SUPPORTED:
-        raise RuntimeError(
-            f"canopylabs/orpheus-3b-0.1-ft is the English finetune and cannot "
-            f"speak {language!r}; the multilingual Orpheus releases are "
-            "separate checkpoints"
-        )
-    return code
+def _check_numbering(tokenizer, repo: str) -> None:
+    """`<custom_token_N>` must be id `128256 + N`.
 
-
-def _voice(text: str) -> str:
-    """A stable speaker for this line.
-
-    `voice="preset"` means the generator hands every clip `voice_id="default"`,
-    so the choice is the recipe's to make. Hashing the text spreads the dataset
-    over all eight voices and keeps a resumed run reproducing the same speaker
-    for the same line.
+    The control ids are quoted from upstream and every multilingual checkpoint
+    is a finetune of the same base, so they should agree — but a checkpoint that
+    numbered them differently would still tokenize every prompt and still return
+    audio-shaped garbage, with nothing to catch. Checked per repo rather than
+    once, because this recipe now loads seven of them.
     """
-    digest = hashlib.sha256(text.encode("utf-8")).digest()
-    return _VOICES[digest[0] % len(_VOICES)]
-
-
-def load(hf_model_id: str, device: str):
-    import torch
-    from snac import SNAC
-    from transformers import AutoModelForCausalLM, AutoTokenizer
-
-    target = device if str(device).startswith("cuda") else "cpu"
-    tokenizer = AutoTokenizer.from_pretrained(hf_model_id)
-    # Batched generation on a decoder-only model has to pad on the left, or the
-    # pad run sits between the prompt and the first generated token.
-    tokenizer.padding_side = "left"
-
-    # The control ids above are quoted from upstream. If this checkpoint's
-    # tokenizer ever numbered its custom tokens differently, every prompt would
-    # still tokenize and every output would still be audio-shaped garbage, so
-    # the mapping is checked rather than trusted.
     for offset in (0, 1, 2, 3, 4, 5, 10):
         expected = 128256 + offset
         actual = tokenizer.convert_tokens_to_ids(f"<custom_token_{offset}>")
         if actual != expected:
             raise RuntimeError(
-                f"unexpected Orpheus token numbering: <custom_token_{offset}> "
-                f"is {actual}, not {expected}"
+                f"unexpected Orpheus token numbering in {repo}: "
+                f"<custom_token_{offset}> is {actual}, not {expected}"
             )
 
-    model = AutoModelForCausalLM.from_pretrained(
-        hf_model_id,
-        dtype=torch.bfloat16 if target != "cpu" else torch.float32,
-    ).to(target)
-    model.eval()
-    model.generation_config.pad_token_id = _PAD_ID
 
+def _language(language: str) -> str:
+    requested = (language or "").strip().lower()
+    if requested in _UNSPECIFIED:
+        # The solver probes with "Auto" before any slice exists, and English is
+        # the checkpoint `load` already has resident.
+        return "en"
+    code = requested.split("-")[0]
+    if code not in _CHECKPOINTS:
+        raise RuntimeError(
+            f"no Orpheus checkpoint speaks {language!r}; the family covers "
+            + ", ".join(sorted(_CHECKPOINTS))
+        )
+    return code
+
+
+def _voice(text: str, language: str) -> str:
+    """A stable speaker for this line, from this language's own voice set.
+
+    `voice="preset"` means the generator hands every clip `voice_id="default"`,
+    so the choice is the recipe's to make. Hashing the text spreads the dataset
+    over every voice the language has and keeps a resumed run reproducing the
+    same speaker for the same line.
+    """
+    voices = _VOICES[language]
+    digest = hashlib.sha256(text.encode("utf-8")).digest()
+    return voices[digest[0] % len(voices)]
+
+
+def load(hf_model_id: str, device: str):
+    from snac import SNAC
+
+    target = device if str(device).startswith("cuda") else "cpu"
     snac = SNAC.from_pretrained("hubertsiuzdak/snac_24khz").eval().to(target)
-    return _Runtime(model, tokenizer, snac, target, 24000)
+    runtime = _Runtime(hf_model_id, snac, target, 24000)
+    # English eagerly, so the pool's load-time probe and its VRAM measurement
+    # both see a fully populated worker rather than a lazy shell.
+    runtime.select("en")
+    return runtime
 
 
 def _prompt_ids(runtime, text: str, voice: str) -> list:
@@ -223,13 +335,48 @@ def _decode(runtime, codes: list):
 
 
 def _run(runtime, texts, out_wavs, voice_ids, languages) -> list:
+    """Synthesise a batch, one checkpoint at a time.
+
+    The pool fills a batch from a stream that does not know where the language
+    changes, so a batch may straddle a boundary. Grouping by checkpoint keeps
+    each generate call on the model that was trained for its text; the groups
+    are visited in first-appearance order so the common case — a batch entirely
+    within one language — does exactly one pass and no swap.
+    """
+    langs = [_language(language) for language in languages]
+
+    groups: dict[str, list[int]] = {}
+    for index, code in enumerate(langs):
+        groups.setdefault(runtime.repo_for(code), []).append(index)
+
+    rates: list = [None] * len(texts)
+    wrote = False
+    for indices in groups.values():
+        runtime.select(langs[indices[0]])
+        group = _generate(
+            runtime,
+            [texts[i] for i in indices],
+            [out_wavs[i] for i in indices],
+            [langs[i] for i in indices],
+        )
+        for slot, rate in zip(indices, group):
+            rates[slot] = rate
+            wrote = wrote or rate is not None
+
+    if not wrote:
+        raise RuntimeError("Orpheus wrote no audio for any item in the batch")
+    return rates
+
+
+def _generate(runtime, texts, out_wavs, langs) -> list:
+    """One `generate` call over items that share a checkpoint."""
     import soundfile as sf
     import torch
 
-    for language in languages:
-        _language(language)
-
-    prompts = [_prompt_ids(runtime, text, _voice(text)) for text in texts]
+    prompts = [
+        _prompt_ids(runtime, text, _voice(text, lang))
+        for text, lang in zip(texts, langs)
+    ]
     width = max(len(ids) for ids in prompts)
     input_ids, attention = [], []
     for ids in prompts:
@@ -271,8 +418,6 @@ def _run(runtime, texts, out_wavs, voice_ids, languages) -> list:
             # One desynced or empty clip costs one clip. `synthesize` is `_run`
             # with a list of one, so the single-clip contract is unchanged.
             rates.append(None)
-    if not any(rate for rate in rates):
-        raise RuntimeError("Orpheus wrote no audio for any item in the batch")
     return rates
 
 
@@ -290,7 +435,8 @@ def synthesize_batch(runtime, texts, out_wavs, *, voice_ids, languages) -> list:
     )
 
 
-# Eight voices, a 3B Llama in bf16 (~6.5 GB) and a 20 MB codec. The ladder can
-# climb both axes; 16 is where the KV cache for 1200-token continuations starts
-# competing with a second instance on the same card.
+# One 3B Llama in bf16 (~6.5 GB) and a 20 MB codec resident at a time, whatever
+# the language. The ladder can climb both axes; 16 is where the KV cache for
+# 1200-token continuations starts competing with a second instance on the same
+# card.
 MAX_BATCH = 16

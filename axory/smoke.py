@@ -614,6 +614,7 @@ def run(
     upload: bool = True,
     guard: Optional[diskguard.DiskGuard] = None,
     force: bool = False,
+    clips_per_language: int = 0,
 ) -> list[ModelProbe]:
     """Probe every model, then generate and upload real clips for each.
 
@@ -704,19 +705,29 @@ def run(
             if probe.status == "ok" and uploader is not None:
                 # Rule from the operator: generate as many clips as the instance
                 # count we settled on, and put them in the bucket for real.
+                clips = max(probe.best_instances, 1) * probe.best_batch
+                if clips_per_language:
+                    # Every language gets its quota, so the total is the quota
+                    # times the languages actually planned for this model.
+                    clips = clips_per_language * max(len(plan.languages), 1)
+                    log.info("%s: covering %d language(s) at %d clip(s) each",
+                             plan.slug, len(plan.languages), clips_per_language)
                 runner = ModelRunner(
                     plan, entry, ledger=ledger, uploader=uploader, guard=guard,
                     instances=probe.best_instances, batch_size=probe.best_batch,
-                    max_clips=max(probe.best_instances, 1) * probe.best_batch,
-                    sample_from_start=True,
+                    max_clips=clips, sample_from_start=True,
+                    clips_per_language=clips_per_language,
                 )
                 outcome = runner.run()
                 probe.uploaded_count = outcome.clips_ok
                 probe.uploaded_keys = [
                     row["s3_key"] for row in ledger.query(
                         "SELECT s3_key FROM clips WHERE model_slug=? AND s3_key IS NOT NULL "
-                        "AND s3_key != '' ORDER BY updated_at DESC LIMIT 20",
-                        (plan.slug,),
+                        "AND s3_key != '' ORDER BY updated_at DESC LIMIT ?",
+                        # Enough to list a per-language run in full; the report
+                        # is what the operator audits from, and a truncated key
+                        # list hides exactly the languages this flag added.
+                        (plan.slug, max(20, clips)),
                     )
                 ]
                 if not probe.uploaded_keys:

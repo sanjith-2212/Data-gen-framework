@@ -189,6 +189,16 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     except Exception as exc:
         record("pip", False, str(exc))
 
+    # Not a hard requirement — the run works without it, ~60% slower — but its
+    # absence would otherwise only show up as every model settling on two
+    # instances and nobody knowing why.
+    from axory import mps
+
+    record("cuda mps", mps.available(),
+           "available" if mps.available() else
+           f"{mps.CONTROL} not installed; workers sharing a GPU will "
+           "time-slice it (measured ~60% slower on Orpheus and Fish S2-Pro)")
+
     # The allocation sheet asks for vLLM on 16 models and SGLang on 8. Without
     # them those models still generate, just on the generic path at a fraction
     # of the throughput the sheet's hour estimates assume — so this is a real
@@ -423,7 +433,7 @@ def cmd_resolve(args: argparse.Namespace) -> int:
 
 
 def cmd_smoke(args: argparse.Namespace) -> int:
-    from axory import smoke
+    from axory import mps, smoke
 
     if args.no_llm:
         # `pool._apply_solver_llm_env` reads this for every worker it spawns, so
@@ -439,11 +449,16 @@ def cmd_smoke(args: argparse.Namespace) -> int:
     guard = _guard()
     guard.start()
     try:
-        probes = smoke.run(
-            plans, catalog, ledger=ledger, max_instances=args.max_instances,
-            quick=args.quick, upload=not args.no_upload, guard=guard,
-            force=args.force,
-        )
+        # Inside the guard but outside `smoke.run`, so the whole ladder is
+        # measured under one server. Starting and stopping it per model would
+        # make the first rung of each model pay the server's startup.
+        with mps.session(not args.no_mps):
+            probes = smoke.run(
+                plans, catalog, ledger=ledger, max_instances=args.max_instances,
+                quick=args.quick, upload=not args.no_upload, guard=guard,
+                clips_per_language=args.clips_per_language,
+                force=args.force,
+            )
     finally:
         guard.stop()
         ledger.close()
@@ -455,7 +470,7 @@ def cmd_smoke(args: argparse.Namespace) -> int:
 
 
 def cmd_run(args: argparse.Namespace) -> int:
-    from axory import generate, recipes
+    from axory import generate, mps, recipes
     from axory.uploader import Uploader
 
     recipes.sync_once()
@@ -477,11 +492,16 @@ def cmd_run(args: argparse.Namespace) -> int:
         priority="low",
     )
     try:
-        outcomes = generate.run_models(
-            plans, catalog, ledger=ledger, uploader=uploader, guard=guard,
-            instances=args.instances, batch_size=args.batch_size,
-            max_clips=args.max_clips,
-        )
+        # The instance counts in the ledger were settled by a ladder that ran
+        # under MPS, so the run has to reproduce it. Without the server those
+        # counts are not merely unoptimal, they are wrong: twelve Orpheus
+        # workers time-slicing one card is slower than two.
+        with mps.session(not args.no_mps):
+            outcomes = generate.run_models(
+                plans, catalog, ledger=ledger, uploader=uploader, guard=guard,
+                instances=args.instances, batch_size=args.batch_size,
+                max_clips=args.max_clips,
+            )
     except KeyboardInterrupt:
         log.warning("interrupted — progress is in the ledger, rerun to resume")
         return 130
@@ -598,10 +618,22 @@ def build_parser() -> argparse.ArgumentParser:
     smoke.add_argument("--quick", action="store_true",
                        help="skip the ladder; measure one instance only")
     smoke.add_argument("--no-upload", action="store_true")
+    smoke.add_argument(
+        "--clips-per-language", type=int, default=0, metavar="N",
+        help="generate N clips in every language the model is planned for, "
+             "instead of filling one batch from the first language. Audits a "
+             "multilingual row end to end; multiplies the upload by the "
+             "language count, so it is off by default",
+    )
     smoke.add_argument("--no-llm", action="store_true",
                        help="skip the solver's recipe-writing tier")
     smoke.add_argument("--force", action="store_true",
                        help="re-probe models the report already records as ok")
+    smoke.add_argument(
+        "--no-mps", action="store_true",
+        help="do not start the CUDA MPS server; workers sharing a GPU will "
+             "time-slice it instead, which measured ~60%% slower",
+    )
     smoke.set_defaults(func=cmd_smoke)
 
     run = sub.add_parser("run", help="generate to the planned targets")
@@ -610,6 +642,11 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--instances", type=int, default=0, help="override measured value")
     run.add_argument("--batch-size", type=int, default=0)
     run.add_argument("--max-clips", type=int, default=0, help="cap clips per model")
+    run.add_argument(
+        "--no-mps", action="store_true",
+        help="do not start the CUDA MPS server; workers sharing a GPU will "
+             "time-slice it instead, which measured ~60%% slower",
+    )
     run.set_defaults(func=cmd_run)
 
     status = sub.add_parser("status", help="progress from the ledger")

@@ -121,6 +121,7 @@ class ModelRunner:
         max_clips: int = 0,
         gpus: Sequence[int] = (),
         sample_from_start: bool = False,
+        clips_per_language: int = 0,
     ) -> None:
         self.plan = plan
         self.entry = entry
@@ -128,6 +129,13 @@ class ModelRunner:
         self.uploader = uploader
         self.guard = guard
         self.max_clips = max_clips
+        # Smoke mode again. Slices are ordered language-major, so a plain clip
+        # cap takes every clip from the first language and a multilingual model
+        # is signed off on English alone. This spreads the same budget over the
+        # plan's languages instead: N clips each, then move on. Zero keeps the
+        # old behaviour, which is what the real run wants — there the cap is
+        # hours, and taking languages in order is deliberate.
+        self.clips_per_language = clips_per_language
         # Smoke mode. The plan hands each model a word range far into its pool —
         # model 60 might start at word 8,000,000 — which is correct for the real
         # run but finds nothing in the small pools a smoke test builds. Reading
@@ -294,14 +302,21 @@ class ModelRunner:
         batch: list[SynthRequest] = []
         batches = 0
         empty_slices = 0
+        per_language: dict[str, int] = {}
 
         for slice_ in self.plan.slices:
             if self._stop.is_set():
                 break
+            if (self.clips_per_language
+                    and per_language.get(slice_.language, 0) >= self.clips_per_language):
+                continue
             produced = 0
             for request in self._slice_requests(slice_):
                 batch.append(request)
                 produced += 1
+                per_language[slice_.language] = per_language.get(slice_.language, 0) + 1
+                filled = (self.clips_per_language
+                          and per_language[slice_.language] >= self.clips_per_language)
                 # The cap counts clips *planned*, and the line above has just
                 # planned this one, so the batch in hand is already the last one
                 # the cap allows. Leaving this to the next `_gate` call meant the
@@ -312,6 +327,12 @@ class ModelRunner:
                 # "produced no clips" for a model that works.
                 capped = bool(self.max_clips) and self._planned >= self.max_clips
                 if len(batch) < pool.batch_size and not capped:
+                    # A part-filled batch at a language boundary is carried into
+                    # the next language rather than flushed short, which is the
+                    # honest test: production batches straddle boundaries too,
+                    # and a recipe that mishandles a mixed batch should fail here.
+                    if filled:
+                        break
                     continue
 
                 if not self._gate(pool, batches):
@@ -325,6 +346,8 @@ class ModelRunner:
                              self.plan.slug, self.max_clips)
                     self._stop.set()
                     return
+                if filled:
+                    break
 
             if produced == 0:
                 empty_slices += 1

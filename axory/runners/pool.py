@@ -96,6 +96,40 @@ def _apply_solver_llm_env(environment: dict) -> None:
         environment.pop("SCRIPT_MODEL", None)
 
 
+def _apply_mps_env(environment: dict, spec: dict) -> None:
+    """Keep vLLM and SGLang workers out of the MPS server.
+
+    MPS pays off when several processes each leave the GPU partly idle, which
+    is the normal case here: measured gains of +49% to +65% on Kokoro, Orpheus,
+    Fish S2-Pro and OpenAudio S1-mini. An in-process engine is the opposite
+    case. vLLM reserves ~90% of the card for its KV cache at startup — the
+    ladder logs `one copy holds 93864 MB` and caps itself at one instance — so
+    there is no second process for MPS to interleave with, and routing every
+    kernel through the server adds latency to a decode loop that is already
+    launch-bound. Maya1, the one row on a real vLLM engine, measured RTF 5.80
+    at batch 4 natively and 1.55 through MPS: 3.7x slower for no benefit.
+
+    Removing the pipe directory from the child's environment is the whole
+    mechanism. A CUDA process with no `CUDA_MPS_PIPE_DIRECTORY` looks for a
+    server in the default location, finds none, and initialises normally; the
+    daemon stays up for the models that do want it.
+    """
+    if not environment.get("CUDA_MPS_PIPE_DIRECTORY"):
+        return
+    # The same test the smoke report prints, not merely "the sheet recommends
+    # vLLM": a row whose engine is not installed, or that has no accel
+    # descriptor, runs on ordinary transformers and should keep MPS.
+    from axory.runners.accelerated import describe_support
+
+    support = describe_support(spec)
+    if not support["accelerated"]:
+        return
+    for key in ("CUDA_MPS_PIPE_DIRECTORY", "CUDA_MPS_LOG_DIRECTORY"):
+        environment.pop(key, None)
+    log.info("%s runs on %s in-process; keeping this worker off the MPS server",
+             spec.get("name", "?"), support["framework"])
+
+
 @dataclass
 class ClipOutcome:
     """What happened to one clip, as reported by a worker instance."""
@@ -188,6 +222,7 @@ class WorkerInstance:
         # go under `work/` where the disk guard can see and account for them.
         environment.setdefault("TTS_ENV_DIR", str(settings.venvs_dir))
         _apply_solver_llm_env(environment)
+        _apply_mps_env(environment, self.spec)
 
         log.info("spawning %s on GPU %d (%s)", self.label, self.gpu, self.python)
         self.process = subprocess.Popen(
