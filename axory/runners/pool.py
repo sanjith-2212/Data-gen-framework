@@ -223,6 +223,11 @@ class WorkerInstance:
         environment.setdefault("TTS_ENV_DIR", str(settings.venvs_dir))
         _apply_solver_llm_env(environment)
         _apply_mps_env(environment, self.spec)
+        # Recipes that can `torch.compile` read this. Inherited from whoever
+        # started the pool, and defaulted off so that a recipe never pays a
+        # multi-minute warmup nobody asked for.
+        environment.setdefault("AXORY_TORCH_COMPILE",
+                               os.getenv("AXORY_TORCH_COMPILE", "0"))
 
         log.info("spawning %s on GPU %d (%s)", self.label, self.gpu, self.python)
         self.process = subprocess.Popen(

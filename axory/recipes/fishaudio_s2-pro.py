@@ -284,6 +284,18 @@ def _snapshot(repo_id: str) -> str:
     )
 
 
+def _compile_requested() -> bool:
+    """Whether the caller wants `torch.compile`, read straight from the env.
+
+    Read as a variable rather than imported from `axory.config`, because this
+    recipe runs inside its own venv where the framework's own dependencies are
+    not installed. The pool sets it on the worker's environment.
+    """
+    return os.getenv("AXORY_TORCH_COMPILE", "0").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
+
+
 def load(hf_model_id: str, device: str):
     import torch
 
@@ -298,14 +310,19 @@ def load(hf_model_id: str, device: str):
     precision = torch.bfloat16 if target != "cpu" else torch.float32
     snapshot = _snapshot(hf_model_id)
 
-    # `compile=False`: `generate_long` would otherwise `torch.compile` the
-    # decode step, which costs minutes per instance and is paid back only over
-    # a long-lived server. The ladder runs many short-lived instances instead.
+    # `torch.compile` on the decode step costs ~72 s of warmup on the first
+    # clip and then raises this row from 7.1 to ~10.5 tokens/sec. Which way that
+    # trades depends entirely on how long the instance lives, and only the
+    # caller knows: the smoke ladder spawns a fresh pool for every rung and
+    # would pay the warmup nine times over, while the production run spawns
+    # once and generates for days. `axory run` sets the variable; `axory smoke`
+    # does not. See `axory.config.torch_compile`.
+    compiling = _compile_requested()
     llama_queue = launch_thread_safe_queue(
         checkpoint_path=snapshot,
         device=target,
         precision=precision,
-        compile=False,
+        compile=compiling,
     )
     # The codec is a separate `codec.pth` in the same snapshot, instantiated
     # from a hydra config that lives in the checkout rather than the repo.
@@ -318,7 +335,7 @@ def load(hf_model_id: str, device: str):
         llama_queue=llama_queue,
         decoder_model=decoder,
         precision=precision,
-        compile=False,
+        compile=compiling,
     )
 
     # Read rather than hard-coded as 44100: `inference()` reads it the same way

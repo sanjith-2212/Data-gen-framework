@@ -473,6 +473,13 @@ def cmd_run(args: argparse.Namespace) -> int:
     from axory import generate, mps, recipes
     from axory.uploader import Uploader
 
+    # A production instance lives for hours, so a one-off compile warmup is
+    # free at this scale and worth ~50% more tokens/sec on the two Fish rows —
+    # the slowest in the sheet. The smoke ladder deliberately does not set it:
+    # it spawns a fresh pool per rung and would pay the warmup at every one,
+    # which is why the measured RTFs are the uncompiled ones.
+    os.environ["AXORY_TORCH_COMPILE"] = "0" if args.no_compile else "1"
+
     recipes.sync_once()
     plans = _plans(args.only, args.limit)
     catalog = _catalog()
@@ -642,6 +649,13 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--instances", type=int, default=0, help="override measured value")
     run.add_argument("--batch-size", type=int, default=0)
     run.add_argument("--max-clips", type=int, default=0, help="cap clips per model")
+    run.add_argument(
+        "--no-compile", action="store_true",
+        help="do not let recipes torch.compile their decode step. Costs about "
+             "70s of warmup per instance and returns ~50%% more tokens/sec on "
+             "the Fish rows; only worth it because a production instance lives "
+             "for hours",
+    )
     run.add_argument(
         "--no-mps", action="store_true",
         help="do not start the CUDA MPS server; workers sharing a GPU will "
