@@ -33,7 +33,7 @@ Global variables:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional
+from typing import Iterable, Optional
 
 
 @dataclass(frozen=True)
@@ -113,12 +113,19 @@ MODELS: dict[str, ModelSource] = dict([
             "THUDM/glm-4-voice-decoder, and the prompt clip is encoded by "
             "THUDM/glm-4-voice-tokenizer"),
     _m("Fish Audio S2 Pro",
-       candidates=("fishaudio/openaudio-s1-mini", "fishaudio/fish-speech-1.5"),
+       candidates=("fishaudio/s2-pro", "fishaudio/openaudio-s1-mini"),
        search_terms=("fish audio s2", "openaudio s2", "fish-speech"),
-       engine="fish", voice="clone",
+       engine="fish", voice="clone", needs_ref_text=True,
        languages=("en", "zh", "ja", "ko", "de", "fr", "es", "it", "pt", "pl",
-                  "nl", "ru", "ar"),
-       note="S2 Pro is API-only; open sibling is OpenAudio S1-mini"),
+                  "nl", "ru", "ar", "hi", "bn", "ta", "te", "ur", "sv", "tr",
+                  "da", "fi", "hu", "cs", "el", "he", "id", "ro", "th", "uk",
+                  "vi", "sw", "fa", "kn", "ml", "mr", "my", "no", "pa", "gu"),
+       note="S2 Pro was API-only when the sheet was written; the weights are "
+            "now public at fishaudio/s2-pro, a different and larger checkpoint "
+            "than OpenAudio S1-mini (36 layers at dim 2560 against 28 at 1024). "
+            "Both rows resolved onto s1-mini until that landed. NON-COMMERCIAL: "
+            "Fish Audio Research License. `ServeReferenceAudio` carries the "
+            "prompt transcript alongside the audio, hence needs_ref_text"),
     _m("LLaSA",
        candidates=("HKUSTAudio/Llasa-3B", "HKUST-Audio/Llasa-3B", "HKUSTAudio/Llasa-1B"),
        search_terms=("Llasa TTS", "LLaSA 3B TTS"),
@@ -131,9 +138,16 @@ MODELS: dict[str, ModelSource] = dict([
     _m("Orpheus TTS",
        candidates=("canopylabs/orpheus-3b-0.1-ft", "canopylabs/orpheus-tts-0.1-finetune-prod"),
        search_terms=("orpheus tts canopylabs",),
-       engine="vllm", voice="preset",
-       languages=("en", "es", "fr", "de", "it", "hi", "zh", "ko"),
-       note="multilingual research releases exist per language pair"),
+       engine="transformers", voice="preset",
+       languages=("en",),
+       note="ENGLISH ONLY. `orpheus-3b-0.1-ft` is the English finetune and its "
+            "card is `language: - en`; the multilingual work is a separate "
+            "research collection of per-language checkpoints with their own "
+            "voice names, so the sheet's eight-language list belongs to the "
+            "family, not to this repo. Driven through transformers rather than "
+            "vLLM: the `orpheus-speech` package is a streaming wrapper around "
+            "AsyncLLMEngine that re-decodes overlapping SNAC windows and drops "
+            "the head of the utterance, which is wrong for a dataset"),
     _m("Step-Audio-TTS",
        candidates=("stepfun-ai/Step-Audio-TTS-3B", "stepfun-ai/Step-Audio-TTS-3B-Int4"),
        search_terms=("Step-Audio-TTS",),
@@ -230,9 +244,12 @@ MODELS: dict[str, ModelSource] = dict([
        engine="transformers", voice="clone", languages=("zh", "en")),
     _m("Fish / OpenAudio S1-mini",
        candidates=("fishaudio/openaudio-s1-mini",), search_terms=("openaudio s1 mini",),
-       engine="fish", voice="clone",
+       engine="fish", voice="clone", needs_ref_text=True,
        languages=("en", "zh", "ja", "ko", "de", "fr", "es", "it", "pt", "pl",
-                  "nl", "ru", "ar")),
+                  "nl", "ru", "ar"),
+       note="NON-COMMERCIAL: CC-BY-NC-SA-4.0, and the Hub gate asks you to tick "
+            "\"non-commercial use ONLY\". Needs the fish-speech checkout pinned "
+            "to the last commit before the S2 rewrite — see the recipe"),
     _m("MegaTTS3",
        candidates=("ByteDance/MegaTTS3",), search_terms=("MegaTTS3",),
        engine="megatts", voice="clone", languages=("zh", "en"),
@@ -386,12 +403,21 @@ MODELS: dict[str, ModelSource] = dict([
     _m("NeuTTS Air / Nano",
        candidates=("neuphonic/neutts-air", "neuphonic/neutts-air-q4-gguf"),
        search_terms=("neutts air neuphonic",),
-       engine="neutts", voice="clone", languages=("en",)),
+       engine="neutts", voice="clone", languages=("en",), needs_ref_text=True,
+       note="`infer(text, ref_codes, ref_text)` has no default for the prompt "
+            "transcript: the chat template puts it and the target text in one "
+            "turn. English only — the German, French and Spanish variants are "
+            "separate neutts-nano checkpoints, and the phonemizer language is "
+            "derived from the backbone repo. Perth-watermarked, unavoidably"),
     _m("Pocket-TTS",
        candidates=("kyutai/pocket-tts", "kyutai/pocket-tts-without-voice-cloning"),
        search_terms=("Pocket-TTS", "PocketTTS small tts model"),
-       engine="pocket", voice="clone", languages=("en",),
-       note="Kyutai on-device model; auto-accept gate on the Hub repo"),
+       engine="pocket", voice="clone",
+       languages=("en", "fr", "de", "es", "it", "pt"),
+       note="Kyutai on-device model; auto-accept gate on the Hub repo. The card "
+            "says \"English only at the moment\" but package 3.0.2's "
+            "`load_model` ships six separate configs and six sets of weights; "
+            "the runtime builds each on first use"),
     _m("Irodori-TTS",
        candidates=("Aratako/Irodori-TTS-v4.1-Small", "Aratako/Irodori-TTS-v4-Small",
                    "Aratako/Irodori-TTS-600M-v3-VoiceDesign"),
@@ -544,8 +570,18 @@ MODELS: dict[str, ModelSource] = dict([
     _m("T5Gemma-TTS",
        candidates=("Aratako/T5Gemma-TTS-2b-2b",),
        search_terms=("T5Gemma-TTS",),
-       engine="transformers", voice="preset", languages=("en", "zh", "ja"),
-       note="auto-accept Gemma licence gate"),
+       engine="transformers", voice="clone", needs_ref_text=True,
+       languages=("en", "zh", "ja"),
+       note="zero-shot cloner, not preset: `inference_tts` takes a prompt of "
+            "XCodec2 frames plus the reference's own transcript, and the "
+            "reference's measured speaking rate is what sets the target "
+            "duration the model paces itself against. Nothing auto-wires — the "
+            "repo carries a `t5gemma_voice` backbone and no vocoder, the text "
+            "tokenizer sits behind the (unaccepted) Gemma gate on "
+            "google/t5gemma-2b-2b-ul2, and the 44.1 kHz XCodec2 fork it decodes "
+            "with is only published as an sdist inside "
+            "NandemoGHS/Anime-XCodec2-44.1kHz-v2. Gemma ToU + CC-BY-NC-4.0 "
+            "weights over a CC-BY-NC codec"),
     _m("LEMAS-TTS",
        candidates=("LEMAS-Project/LEMAS-TTS",), search_terms=("LEMAS-TTS",),
        engine="transformers", voice="clone", needs_ref_text=True,
@@ -739,3 +775,43 @@ def source_for(name: str) -> ModelSource:
     if name in MODELS:
         return MODELS[name]
     return ModelSource(name=name, search_terms=(name,), engine="unknown")
+
+
+def match_names(wanted: Iterable[str]) -> list[str]:
+    """Catalog keys for the names or slugs a caller asked for.
+
+    `MODELS` is keyed by the workbook's exact model name, which is not what
+    anyone types: every other command's `--only` takes the slug, because that is
+    what the reports, the S3 prefixes and the plan all print. Accepting only the
+    name meant `--only NeuTTS-Air-Nano` fell through `source_for`'s tolerance for
+    unknown rows and resolved a *stub* — no candidate repos, its own slug as the
+    search term — which reported `not_found: no candidates and no search hits`
+    for a row whose repo is fine, and then wrote the stub into the catalog under
+    the slug as a brand new 85th model. Two rows got that treatment before it was
+    noticed and three more resolved against a stub that happened to find the
+    right repo by search, losing their engine, note and curated language list on
+    the way.
+
+    So: match on name or slug, case-insensitively, and raise on anything that
+    matches neither. A typo here is a typo, not a missing model.
+    """
+    from axory.plan import slugify
+
+    index: dict[str, str] = {}
+    for key in MODELS:
+        index.setdefault(key.lower(), key)
+        index.setdefault(slugify(key).lower(), key)
+
+    matched: list[str] = []
+    unknown: list[str] = []
+    for item in wanted:
+        key = index.get(str(item).strip().lower())
+        if key is None:
+            unknown.append(str(item))
+        elif key not in matched:
+            matched.append(key)
+    if unknown:
+        raise KeyError(
+            "no catalog row is named or slugged " + ", ".join(repr(u) for u in unknown)
+        )
+    return matched

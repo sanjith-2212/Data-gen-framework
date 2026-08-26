@@ -44,7 +44,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
-from axory.catalog.models import MODELS, ModelSource, source_for
+from axory.catalog.models import MODELS, ModelSource, match_names, source_for
 from axory.config import settings
 from axory.logging_setup import event, get_logger
 from axory.plan import RANKED_LANGUAGES, slugify
@@ -296,7 +296,10 @@ def resolve_all(
 
     api = HfApi()
     hf_token = token or settings.hf_token
-    wanted = list(names) if names else list(MODELS.keys())
+    # `match_names` and not the raw strings: callers pass slugs, `MODELS` is
+    # keyed by name, and resolving the difference by falling through to a stub
+    # invents rows. See `axory.catalog.models.match_names`.
+    wanted = match_names(names) if names else list(MODELS.keys())
 
     out_path = Path(output or OUTPUT_PATH)
     existing: dict[str, dict] = {}
