@@ -122,6 +122,67 @@ def _plans(only: Sequence[str] = (), limit: int = 0):
     return plans
 
 
+def _language_pass(plans, language: str, total_hours: float):
+    """Narrow a set of plans to one language and a smaller total.
+
+    Returns `(plans, targets)`: the plans that can serve `language` at all, and
+    the hours each is asked for this pass. An empty `targets` means "use the
+    plan's own figures", which is what an unrestricted run does.
+
+    The split is proportional to what the plan already allocates each model, so
+    a reduced pass is a scaled-down version of the plan rather than a different
+    plan — the sheet's relative weighting between models is the one part of the
+    allocation that is not ours to reinvent.
+
+    Two models are dropped before the split rather than after:
+
+    * one whose plan does not list the language at all. Three rows are
+      Japanese- or Indic-only and have no English share to take.
+    * one the smoke report could not get working. Its share would be counted
+      towards the total and then never produced, so asking for 500 hours would
+      quietly deliver 480. Leaving it out means the number asked for is the
+      number that can land.
+    """
+    from axory import smoke
+
+    if language:
+        plans = [p for p in plans if language in p.languages]
+        if not plans:
+            raise SystemExit(f"no planned model serves language {language!r}")
+    if total_hours <= 0:
+        return plans, {}
+
+    def share(plan) -> float:
+        per_language = plan.hours_per_language()
+        return per_language.get(language, 0.0) if language else plan.target_hours
+
+    report = smoke.load_report()
+    working = [
+        p for p in plans
+        if share(p) > 0 and getattr(report.get(p.slug), "status", "ok") == "ok"
+    ]
+    excluded = [p.slug for p in plans if p not in working]
+    if not working:
+        raise SystemExit("no working model has hours planned for this pass")
+    if excluded:
+        log.warning(
+            "%d model(s) left out of the %.0f-hour split — the smoke report "
+            "does not have them working: %s",
+            len(excluded), total_hours, ", ".join(sorted(excluded)),
+        )
+
+    planned = sum(share(p) for p in working)
+    scale = total_hours / planned
+    targets = {p.slug: share(p) * scale for p in working}
+    log.info(
+        "%.0f h over %d model(s) = %.1f%% of the %.0f h the plan allocates "
+        "them%s",
+        total_hours, len(working), scale * 100.0, planned,
+        f" for {language}" if language else "",
+    )
+    return working, targets
+
+
 def _guard(uploader=None) -> diskguard.DiskGuard:
     return diskguard.DiskGuard(
         drain=(uploader.drain if uploader is not None else None)
@@ -481,7 +542,10 @@ def cmd_run(args: argparse.Namespace) -> int:
     os.environ["AXORY_TORCH_COMPILE"] = "0" if args.no_compile else "1"
 
     recipes.sync_once()
-    plans = _plans(args.only, args.limit)
+    language = (args.language or "").strip().lower()
+    plans, targets = _language_pass(
+        _plans(args.only, args.limit), language, args.total_hours
+    )
     catalog = _catalog()
     ledger = Ledger()
     recovered = ledger.recover()
@@ -492,10 +556,14 @@ def cmd_run(args: argparse.Namespace) -> int:
     guard = _guard(uploader)
     guard.start()
     started = time.time()
+    wanted = (
+        sum(targets.values()) if targets
+        else sum(p.target_hours for p in plans)
+    )
     alerts.alert(
         "Generation started",
-        f"{len(plans)} model(s), target "
-        f"{sum(p.target_hours for p in plans):.0f} audio-hours",
+        f"{len(plans)} model(s), target {wanted:.0f} audio-hours"
+        + (f" of {language}" if language else ""),
         priority="low",
     )
     try:
@@ -507,7 +575,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             outcomes = generate.run_models(
                 plans, catalog, ledger=ledger, uploader=uploader, guard=guard,
                 instances=args.instances, batch_size=args.batch_size,
-                max_clips=args.max_clips,
+                max_clips=args.max_clips, language=language, targets=targets,
             )
     except KeyboardInterrupt:
         log.warning("interrupted — progress is in the ledger, rerun to resume")
@@ -656,6 +724,20 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--instances", type=int, default=0, help="override measured value")
     run.add_argument("--batch-size", type=int, default=0)
     run.add_argument("--max-clips", type=int, default=0, help="cap clips per model")
+    run.add_argument(
+        "--language", default="", metavar="LANG",
+        help="generate only this ISO 639-1 language, and measure each model's "
+             "target against what it has banked in that language. Models whose "
+             "plan does not include it are dropped from the run",
+    )
+    run.add_argument(
+        "--total-hours", type=float, default=0.0, metavar="H",
+        help="stop the whole pass at H audio-hours instead of the plan's full "
+             "target, split across the models in proportion to what the plan "
+             "already gives each of them. Models the smoke report could not "
+             "get working are left out of the split, so the H asked for is H "
+             "that can actually be produced",
+    )
     run.add_argument(
         "--no-compile", action="store_true",
         help="do not let recipes torch.compile their decode step. Costs about "

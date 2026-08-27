@@ -122,6 +122,8 @@ class ModelRunner:
         gpus: Sequence[int] = (),
         sample_from_start: bool = False,
         clips_per_language: int = 0,
+        language: str = "",
+        target_hours: float = 0.0,
     ) -> None:
         self.plan = plan
         self.entry = entry
@@ -143,6 +145,16 @@ class ModelRunner:
         # text, at the cost of models sharing utterances; the production cursor
         # is left untouched so the real run still allocates as planned.
         self.sample_from_start = sample_from_start
+        # Run one language of the plan rather than all of them, which is how the
+        # operator asked for the first production pass: English everywhere
+        # first, the other 39 languages after. Empty means the whole plan.
+        #
+        # It scopes accounting as well as feeding. `seconds_done` takes a
+        # language, so a pass restricted to English measures its target against
+        # English audio only — otherwise the seconds a model already banked in
+        # ja or zh (the smoke pass put a few in the bucket for 37 languages)
+        # would count towards an English target and quietly under-deliver.
+        self.language = (language or "").strip().lower()
         self.gpus = list(gpus) or list(range(settings.gpu_count))
 
         probe = ledger.probe(plan.slug)
@@ -162,12 +174,20 @@ class ModelRunner:
         self.architecture = str(entry.get("engine", "") or "unknown")
         self.repo_id = str(entry.get("repo_id", ""))
 
+        # What this pass is asked for, which is not always the plan's own
+        # figure. An English-first pass runs each model to its English share of
+        # a smaller total; zero means "whatever the plan says", the ordinary
+        # case. The plan's `target_hours` is left alone — it is the operator's
+        # strict figure and the ledger keeps recording it, so a later pass
+        # picks up against the full number rather than against this slice of it.
+        self.target_hours = float(target_hours) or plan.target_hours
+
         self._contexts: dict[str, _ClipContext] = {}
         self._lock = threading.Lock()
         self._refs: dict[str, list[refspeakers.ReferenceClip]] = {}
         self.outcome = ModelOutcome(
             slug=plan.slug, name=plan.name, status=MODEL_PENDING,
-            target_hours=plan.target_hours, instances=self.instances,
+            target_hours=self.target_hours, instances=self.instances,
             batch_size=self.batch_size,
         )
         self._stop = threading.Event()
@@ -179,8 +199,15 @@ class ModelRunner:
         # Banked seconds are primed from the ledger and then kept in memory so
         # the stop-on-target check can run on every batch rather than every
         # fourth one; a fast model can overshoot badly in four batches.
-        self._banked_sec = ledger.seconds_done(plan.slug)
-        self._target_sec = plan.target_hours * 3600.0
+        self._banked_sec = ledger.seconds_done(plan.slug, self.language)
+        self._target_sec = self.target_hours * 3600.0
+
+    @property
+    def run_languages(self) -> list[str]:
+        """The plan's languages this pass will actually touch."""
+        if not self.language:
+            return list(self.plan.languages)
+        return [self.language] if self.language in self.plan.languages else []
 
     # -- reference speakers -------------------------------------------------
 
@@ -307,6 +334,8 @@ class ModelRunner:
         for slice_ in self.plan.slices:
             if self._stop.is_set():
                 break
+            if self.language and slice_.language != self.language:
+                continue
             if (self.clips_per_language
                     and per_language.get(slice_.language, 0) >= self.clips_per_language):
                 continue
@@ -380,9 +409,11 @@ class ModelRunner:
         """
         if self._target_sec > 0 and self._projected_seconds() >= self._target_sec:
             log.info(
-                "%s: target of %.2f h reached (%.2f h banked, %d clips in flight); stopping",
-                self.plan.slug, self.plan.target_hours, self._banked_sec / 3600.0,
-                len(self._contexts),
+                "%s: target of %.2f h%s reached (%.2f h banked, %d clips in "
+                "flight); stopping",
+                self.plan.slug, self.target_hours,
+                f" for {self.language}" if self.language else "",
+                self._banked_sec / 3600.0, len(self._contexts),
             )
             self._hit_target = True
             self._stop.set()
@@ -392,7 +423,8 @@ class ModelRunner:
             # Reconcile against the ledger periodically: the in-memory counter is
             # per-run, and a resumed run must not re-earn what it already banked.
             self._banked_sec = max(
-                self._banked_sec, self.ledger.seconds_done(self.plan.slug)
+                self._banked_sec,
+                self.ledger.seconds_done(self.plan.slug, self.language),
             )
 
         if pool.healthy_instances == 0:
@@ -483,17 +515,33 @@ class ModelRunner:
             slug=self.plan.slug, display_name=self.plan.name,
             target_hours=self.plan.target_hours, framework=self.plan.framework,
         )
-        already = self.ledger.hours_done(self.plan.slug)
-        if self.ledger.target_reached(self.plan.slug):
-            log.info("%s already at %.2f h; nothing to do", self.plan.slug, already)
+        languages = self.run_languages
+        if not languages:
+            # Only reachable with a language filter on: the operator asked for
+            # one language and this model's plan does not contain it. Not a
+            # failure, and not something to record against the model either.
+            reason = f"{self.language} is not in this model's plan"
+            log.info("%s: %s; nothing to do", self.plan.slug, reason)
+            self.outcome.status = MODEL_SKIPPED
+            self.outcome.reason = reason
+            return self.outcome
+
+        already = self.ledger.hours_done(self.plan.slug, self.language)
+        # Against this pass's target, not the ledger's — `target_reached` asks
+        # about the plan's full figure across every language, which is the wrong
+        # question when the pass is one language of a reduced total.
+        if self._target_sec > 0 and already * 3600.0 >= self._target_sec:
+            log.info("%s already at %.2f h%s; nothing to do", self.plan.slug,
+                     already, f" for {self.language}" if self.language else "")
             self.outcome.status = MODEL_DONE
             self.outcome.hours_done = already
             return self.outcome
         if already:
-            log.info("%s resuming at %.2f / %.1f h",
-                     self.plan.slug, already, self.plan.target_hours)
+            log.info("%s resuming at %.2f / %.1f h%s", self.plan.slug, already,
+                     self.target_hours,
+                     f" for {self.language}" if self.language else "")
 
-        for language in self.plan.languages:
+        for language in languages:
             for rejected in (False, True):
                 self.uploader.metadata.load_existing(language, self.plan.slug, rejected)
 
@@ -541,15 +589,17 @@ class ModelRunner:
             pool.close()
             self.uploader.drain()
 
-        self.outcome.hours_done = self.ledger.hours_done(self.plan.slug)
+        self.outcome.hours_done = self.ledger.hours_done(
+            self.plan.slug, self.language
+        )
         self.outcome.languages = [
-            lang for lang in self.plan.languages
+            lang for lang in languages
             if lang not in self.outcome.skipped_languages
         ]
         if self.outcome.reason:
             self.outcome.status = MODEL_BLOCKED
         elif (
-            self.ledger.target_reached(self.plan.slug)
+            self.outcome.hours_done * 3600.0 >= self._target_sec
             or self.outcome.clips_ok
             or self._hit_target
         ):
@@ -600,6 +650,8 @@ def run_models(
     batch_size: int = 0,
     max_clips: int = 0,
     retry_blocked: bool = True,
+    language: str = "",
+    targets: Optional[dict[str, float]] = None,
 ) -> list[ModelOutcome]:
     """Run every plan, retrying gated models once the reachable ones are done.
 
@@ -637,7 +689,7 @@ def run_models(
             # handed closures over this model's repo and languages rather than a
             # snapshot that would go stale the moment the next model starts.
             repos = frozenset({entry.get("repo_id", "")})
-            languages = frozenset(plan.languages)
+            languages = frozenset([language] if language else plan.languages)
             guard.active_repos = lambda: set(repos)
             guard.active_languages = lambda: set(languages)
             guard.sweep()
@@ -645,6 +697,7 @@ def run_models(
         runner = ModelRunner(
             plan, entry, ledger=ledger, uploader=uploader, guard=guard,
             instances=instances, batch_size=batch_size, max_clips=max_clips,
+            language=language, target_hours=(targets or {}).get(plan.slug, 0.0),
         )
         outcome = runner.run()
         outcomes.append(outcome)
@@ -662,6 +715,8 @@ def run_models(
             runner = ModelRunner(
                 plan, entry, ledger=ledger, uploader=uploader, guard=guard,
                 instances=instances, batch_size=batch_size, max_clips=max_clips,
+                language=language,
+                target_hours=(targets or {}).get(plan.slug, 0.0),
             )
             retry = runner.run()
             for position, existing in enumerate(outcomes):
