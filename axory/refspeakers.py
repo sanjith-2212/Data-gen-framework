@@ -335,6 +335,12 @@ def transcript_for(language: str, tier: str, key: str) -> str:
     return (_transcripts(language).get(tier) or {}).get(Path(key).name, "")
 
 
+def _has_local(language: str) -> bool:
+    from axory import refpool
+
+    return refpool.index_path(language).is_file()
+
+
 def has_transcribed_reference(language: str) -> bool:
     """Whether any clip in this language comes with its transcript.
 
@@ -342,6 +348,8 @@ def has_transcribed_reference(language: str) -> bool:
     at all, so the pair is skipped up front rather than producing a run of
     truncated clips that the duration filter then rejects one at a time.
     """
+    if _has_local(language):
+        return True
     entry = _index().get(language) or {}
     for tier in _TRANSCRIBED_TIERS:
         known = (_transcripts(language).get(tier) or {})
@@ -357,6 +365,8 @@ def available_languages() -> set[str]:
 
 
 def has_reference(language: str) -> bool:
+    if _has_local(language):
+        return True
     entry = _index().get(language) or {}
     return any(entry.values())
 
@@ -490,6 +500,10 @@ def fetch(
     untranscribed clip does not degrade — it truncates, and every clip is
     rejected downstream.
     """
+    local = _fetch_local(language, count, seed)
+    if local:
+        return local
+
     entry = _index([language]).get(language) or {}
     tiers = [t for t in settings.ref_prefixes if entry.get(t)]
     if not allow_synthetic:
@@ -590,6 +604,35 @@ def fetch(
         transcribed=sum(1 for c in chosen if c.transcript),
     )
     return chosen
+
+
+def _fetch_local(language: str, count: int, seed: Optional[int | str]) -> list[ReferenceClip]:
+    """Draw from the local speaker pool (`axory.refpool`) when one is built.
+
+    Every pool clip is real speech with its transcript, so this satisfies
+    `require_transcript` too. Seeded per model, so each model gets its own set
+    of speakers and a resumed run gets the same set again.
+    """
+    from axory import refpool
+
+    entries = refpool.sample(
+        language, count, str(seed if seed is not None else f"refspk:{language}")
+    )
+    if not entries:
+        return []
+    directory = refpool.pool_dir(language)
+    clips = [
+        ReferenceClip(
+            language=language, tier=f"local:{entry.source}", key=entry.file,
+            path=directory / entry.file, speaker=entry.speaker.replace(":", "_"),
+            transcript=entry.transcript,
+        )
+        for entry in entries
+        if (directory / entry.file).is_file()
+    ]
+    log.info("reference clips for %s: %d from the local pool (%d speakers)",
+             language, len(clips), len({c.speaker for c in clips}))
+    return clips
 
 
 def coverage_report(languages: Sequence[str]) -> dict[str, dict]:

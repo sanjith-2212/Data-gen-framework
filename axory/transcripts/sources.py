@@ -107,8 +107,25 @@ class CorpusSource:
     text_fields: tuple[str, ...] = ("text",)
     parquet_branch: bool = False
     is_fallback: bool = False
+    # `hf` streams a Hub dataset. Other kinds are readers in
+    # `axory.transcripts.hindi_sources` (Azure-hosted speech corpora, local
+    # files) and `mix`, which interleaves `parts` by `weights` so one pool
+    # draws from several corpora at once instead of exhausting them in turn.
+    kind: str = "hf"
+    options: tuple[tuple[str, object], ...] = ()
+    parts: tuple["CorpusSource", ...] = ()
+    weights: tuple[float, ...] = ()
+    # Streaming shuffle buffer for `hf` sources (0 = corpus order). Corpus
+    # order is clustered by article or speaker, and consecutive slices go to
+    # different models, so without it one model would get one topic.
+    shuffle_buffer: int = 0
+
+    def option(self, name: str, default=None):
+        return dict(self.options).get(name, default)
 
     def describe(self) -> str:
+        if self.kind == "mix":
+            return "mix(" + ",".join(p.label for p in self.parts) + ")"
         parts = [self.dataset]
         if self.config:
             parts.append(self.config)
@@ -296,6 +313,10 @@ REGISTER_SOURCES: dict[str, tuple[SourceFactory, ...]] = {
 
 def chain_for(language: str, register: str) -> list[CorpusSource]:
     """The ordered list of sources to try for one pool."""
+    from axory.transcripts import hindi_sources
+
+    if language == "hi" and register in hindi_sources.REGISTERS:
+        return hindi_sources.chain_for(register)
     factories = REGISTER_SOURCES.get(register)
     if not factories:
         raise KeyError(f"unknown register {register!r}")
@@ -319,6 +340,12 @@ def iter_texts(source: CorpusSource, token: str = "") -> Iterator[str]:
     Yields plain strings. Multi-field sources are concatenated in field order so
     a news record contributes its headline as well as its body.
     """
+    if source.kind != "hf":
+        from axory.transcripts import hindi_sources
+
+        yield from hindi_sources.iter_texts(source, token=token)
+        return
+
     from datasets import load_dataset
 
     kwargs = {"streaming": True, "token": token or None}
@@ -353,6 +380,10 @@ def iter_texts(source: CorpusSource, token: str = "") -> Iterator[str]:
             else:
                 raise
 
+    if source.shuffle_buffer:
+        dataset = dataset.shuffle(seed=1234, buffer_size=source.shuffle_buffer)
+
+    min_chars = int(source.option("min_doc_chars") or 0)
     for row in dataset:
         parts: list[str] = []
         for field in source.text_fields:
@@ -365,4 +396,6 @@ def iter_texts(source: CorpusSource, token: str = "") -> Iterator[str]:
                     if key != "en" and isinstance(text, str) and text.strip():
                         parts.append(text)
         if parts:
-            yield "\n".join(parts)
+            document = "\n".join(parts)
+            if len(document) >= min_chars:
+                yield document

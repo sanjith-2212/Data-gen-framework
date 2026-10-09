@@ -36,7 +36,7 @@ from axory.config import settings             # noqa: E402
 # raw cmdline. The supervisor is in the list as well as the run itself: it sleeps
 # two minutes between restart attempts, and during that window the run process
 # genuinely is gone without anything being wrong.
-RUN_MARKERS = ("axory.cli run", "run_english.sh")
+RUN_MARKERS = ("axory.cli run", "run_english.sh", "run_hindi.sh")
 
 
 def run_alive(markers: tuple[str, ...] = RUN_MARKERS) -> bool:
@@ -84,6 +84,8 @@ def main() -> int:
     parser.add_argument("--language", default="en")
     parser.add_argument("--target", type=float, default=510.0)
     parser.add_argument("--every-hours", type=float, default=12.0)
+    parser.add_argument("--label", default="English pass")
+    parser.add_argument("--resume-hint", default="./scripts/run_english.sh")
     # Not every gap in /proc is a dead run: the supervisor sleeps 120s between
     # restart attempts, and a heartbeat landing in that window would cry wolf.
     parser.add_argument("--confirm-checks", type=int, default=3)
@@ -102,7 +104,7 @@ def main() -> int:
 
         if hours >= args.target:
             alerts.alert(
-                f"English pass complete — {hours:.0f} h",
+                f"{args.label} complete — {hours:.0f} h",
                 f"{hours:.1f} of {args.target:.0f} audio-hours, {clips:,} clips. "
                 f"Watcher exiting.",
                 priority="default", force=True,
@@ -113,13 +115,17 @@ def main() -> int:
             missing += 1
             if missing >= args.confirm_checks:
                 alerts.alert(
-                    "English pass DIED",
+                    f"{args.label} DIED",
                     f"No generation process for {missing} checks. Stopped at "
                     f"{hours:.1f} of {args.target:.0f} h ({clips:,} clips). "
-                    f"Resume with: ./scripts/run_english.sh",
+                    f"Resume with: {args.resume_hint}",
                     priority="urgent", force=True,
                 )
-                return 1
+                # Keep watching rather than exiting: a watchdog may bring the
+                # run back, and the next progress message says so.
+                missing = 0
+                time.sleep(interval)
+                continue
             # Check again shortly rather than sleeping the full interval: if it
             # really is down, twelve hours of silence is the thing being fixed.
             time.sleep(120)
@@ -130,7 +136,7 @@ def main() -> int:
         if rate and rate > 0:
             eta = f", ~{(args.target - hours) / rate:.0f} h left at the current rate"
         alerts.alert(
-            f"English pass: {hours:.0f}/{args.target:.0f} h",
+            f"{args.label}: {hours:.0f}/{args.target:.0f} h",
             f"{hours:.1f} audio-hours, {clips:,} clips, {elapsed:.0f} h in{eta}.",
             priority="low", force=True,
         )

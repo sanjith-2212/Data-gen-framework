@@ -13,6 +13,23 @@ the process environment after reading `.env`, so boto3's credential chain falls
 through to the shared-credentials file instead of picking up the dead keys and
 failing every upload. Do not "fix" this by re-exporting them.
 
+STORAGE NOTE: the dataset can land in AWS S3 or in Azure Blob Storage, chosen
+by `AXORY_STORAGE` (`s3` | `azure`). The key layout is identical on both: the
+S3 bucket name is the Azure container name, so `s3://detectifai-data/fake/v1/
+hi/Kokoro/x.flac` and `https://<account>.blob.core.windows.net/detectifai-data/
+fake/v1/hi/Kokoro/x.flac` are the same object in the two stores. Azure is
+authenticated with an account SAS from `AZURE_STORAGE_ACCOUNT` and
+`AZURE_STORAGE_SAS_TOKEN` (the operator keeps both in `~/.azure_sas_info`,
+which is read here as a fallback so a fresh shell does not need to export them).
+
+PROFILE NOTE: `AXORY_PROFILE` selects an independent run — its own allocation,
+catalog, frozen plan, ledger, transcript pools and reference speakers — over the
+same code. The default profile is the original 84-model run and keeps its
+original paths. A named profile (`hindi`) keeps its state under
+`config_<profile>/` and `work/<profile>/`, while model weights and the per-model
+virtualenvs stay shared in `work/weights` and `work/venvs`, because they depend
+on the model rather than on the run and are the expensive part to rebuild.
+
 Global variables:
     settings: The singleton `Settings` instance every other module imports.
 """
@@ -56,6 +73,25 @@ def load_environment() -> None:
         os.environ.pop(key, None)
 
 
+def _load_azure_sas_file() -> None:
+    """Fill the Azure variables from `~/.azure_sas_info` when they are unset.
+
+    The file is `KEY=value` lines. Real environment values win, as with `.env`.
+    """
+    path = Path(os.getenv("AZURE_SAS_INFO_FILE") or Path.home() / ".azure_sas_info")
+    if not path.is_file():
+        return
+    for raw in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.strip().removeprefix("export ").strip()
+        value = value.strip().strip('"').strip("'")
+        if key.startswith("AZURE_") and key not in os.environ:
+            os.environ[key] = value
+
+
 def _env(name: str, default: str = "") -> str:
     return (os.getenv(name) or default).strip()
 
@@ -84,6 +120,19 @@ def _env_float(name: str, default: float) -> float:
 @dataclass(frozen=True)
 class Settings:
     """Resolved runtime configuration. Frozen so nothing mutates it mid-run."""
+
+    # ---- Storage backend ----------------------------------------------------
+    # `s3` or `azure`. Same bucket/container name and same keys on both.
+    storage_backend: str = "s3"
+    azure_account: str = ""
+    azure_sas_token: str = ""
+
+    # ---- Run profile ---------------------------------------------------------
+    profile: str = ""
+    # Inserted into every clip filename (`<model>_<lang>_<tag>_<register>_<seq>`)
+    # so a profile never reuses a name an earlier run uploaded to the same
+    # `<lang>/<model>/` directory.
+    clip_tag: str = ""
 
     # ---- S3: the ONLY writable location for this project -------------------
     bucket: str = "detectifai-data"
@@ -182,7 +231,44 @@ class Settings:
     @classmethod
     def from_env(cls) -> "Settings":
         load_environment()
+        _load_azure_sas_file()
+        profile = _env("AXORY_PROFILE", "").lower()
+        paths: dict = {}
+        if profile:
+            work = REPO_ROOT / "work" / profile
+            paths = dict(
+                config_dir=REPO_ROOT / f"config_{profile}",
+                work_dir=work,
+                staging_dir=work / "staging",
+                corpus_dir=work / "corpus",
+                refspk_dir=work / "refspk",
+                ledger_path=work / "axory.db",
+                log_dir=REPO_ROOT / "logs" / profile,
+            )
+        # An operator-set TTS_ENV_DIR (e.g. on a bigger scratch disk) is where
+        # the solver builds venvs, so the disk guard must look there too.
+        if _env("TTS_ENV_DIR"):
+            paths["venvs_dir"] = Path(_env("TTS_ENV_DIR"))
+        allocation = _env("AXORY_ALLOCATION", "")
+        if allocation:
+            paths["allocation_xlsx"] = Path(allocation)
+        elif profile:
+            paths["allocation_xlsx"] = REPO_ROOT / f"config_{profile}" / "allocation.json"
+        ref_prefixes = tuple(
+            p.strip() for p in _env("AXORY_REF_PREFIXES", "").split(",") if p.strip()
+        )
+        if ref_prefixes:
+            paths["ref_prefixes"] = ref_prefixes
         return cls(
+            storage_backend=_env("AXORY_STORAGE", "s3").lower(),
+            azure_account=_env("AZURE_STORAGE_ACCOUNT", ""),
+            azure_sas_token=_env("AZURE_STORAGE_SAS_TOKEN", "").lstrip("?"),
+            profile=profile,
+            clip_tag=_env("AXORY_CLIP_TAG", profile),
+            ref_bucket=_env(
+                "AXORY_REF_BUCKET", "mlaad-audio-dataset-239861160828-ap-south-1-an"
+            ),
+            **paths,
             bucket=_env("AXORY_BUCKET", "detectifai-data"),
             prefix=_env("AXORY_PREFIX", "fake/v1"),
             rejected_prefix=_env("AXORY_REJECTED_PREFIX", "fake/v1/_rejected"),
@@ -240,7 +326,13 @@ class Settings:
         return f"{self.prefix}/{language}/{model_slug}/{filename}"
 
     def s3_uri(self, language: str, model_slug: str, filename: str) -> str:
-        return f"s3://{self.bucket}/{self.s3_key(language, model_slug, filename)}"
+        return self.object_uri(self.bucket, self.s3_key(language, model_slug, filename))
+
+    def object_uri(self, bucket: str, key: str) -> str:
+        """Human-readable location of an object in whichever store is active."""
+        if self.storage_backend == "azure":
+            return f"azure://{self.azure_account}/{bucket}/{key}"
+        return f"s3://{bucket}/{key}"
 
     def meta_path_field(self, language: str, model_slug: str, filename: str) -> str:
         """The `path` column value, matching the reference bucket's `./fake/...` style."""

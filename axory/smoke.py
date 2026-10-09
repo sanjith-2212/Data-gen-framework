@@ -823,8 +823,8 @@ def report(probes: Sequence[ModelProbe]) -> str:
         f"{len(accelerated)} on an accelerated engine "
         f"({len([p for p in probes if p.framework.lower().rstrip('*') != 'none'])} "
         "recommended one by the sheet)",
-        f"{sum(p.uploaded_count or len(p.uploaded_keys) for p in probes)} "
+        (f"{sum(p.uploaded_count or len(p.uploaded_keys) for p in probes)} "
         "clips uploaded to "
-        f"s3://{settings.bucket}/{settings.prefix}/",
+        + settings.object_uri(settings.bucket, f"{settings.prefix}/")),
     ]
     return "\n".join(lines)

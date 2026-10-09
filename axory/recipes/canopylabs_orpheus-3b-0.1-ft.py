@@ -257,7 +257,7 @@ def _language(language: str) -> str:
     return code
 
 
-def _voice(text: str, language: str) -> str:
+def _voice(text: str, language: str, voice_id: str = "default") -> str:
     """A stable speaker for this line, from this language's own voice set.
 
     `voice="preset"` means the generator hands every clip `voice_id="default"`,
@@ -266,6 +266,12 @@ def _voice(text: str, language: str) -> str:
     same speaker for the same line.
     """
     voices = _VOICES[language]
+    # A name the catalog rotates through `voice_id` wins when it is one of this
+    # language's voices; anything else ("default", a reference path) falls back
+    # to the hash, so the original behaviour is unchanged for every caller that
+    # does not pass a preset name.
+    if voice_id in voices:
+        return voice_id
     digest = hashlib.sha256(text.encode("utf-8")).digest()
     return voices[digest[0] % len(voices)]
 
@@ -358,6 +364,7 @@ def _run(runtime, texts, out_wavs, voice_ids, languages) -> list:
             [texts[i] for i in indices],
             [out_wavs[i] for i in indices],
             [langs[i] for i in indices],
+            [voice_ids[i] for i in indices],
         )
         for slot, rate in zip(indices, group):
             rates[slot] = rate
@@ -368,14 +375,15 @@ def _run(runtime, texts, out_wavs, voice_ids, languages) -> list:
     return rates
 
 
-def _generate(runtime, texts, out_wavs, langs) -> list:
+def _generate(runtime, texts, out_wavs, langs, voice_ids=None) -> list:
     """One `generate` call over items that share a checkpoint."""
     import soundfile as sf
     import torch
 
+    voice_ids = list(voice_ids or ["default"] * len(texts))
     prompts = [
-        _prompt_ids(runtime, text, _voice(text, lang))
-        for text, lang in zip(texts, langs)
+        _prompt_ids(runtime, text, _voice(text, lang, str(voice)))
+        for text, lang, voice in zip(texts, langs, voice_ids)
     ]
     width = max(len(ids) for ids in prompts)
     input_ids, attention = [], []

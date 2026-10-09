@@ -42,6 +42,11 @@ _LANGUAGES = {
     "zh": ("z", "zf_xiaobei"),
 }
 
+# Every Hindi voice pack Kokoro v1.0 ships (two female, two male). The pipeline
+# rotates `voice_id` through these for the Hindi run; any other `voice_id` that
+# does not start with the language's lang_code falls back to the default above.
+HINDI_VOICES = ["hf_alpha", "hf_beta", "hm_omega", "hm_psi"]
+
 # Values the recipe contract uses to mean "unspecified". These fall back to
 # English; a real ISO code Kokoro cannot speak still raises.
 _UNSPECIFIED = {"", "auto", "default", "und", "unknown"}

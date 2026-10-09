@@ -32,6 +32,7 @@ Global variables:
 """
 from __future__ import annotations
 
+import os
 import threading
 import time
 from dataclasses import dataclass, field
@@ -59,7 +60,11 @@ log = get_logger("axory.generate")
 DEFAULT_INSTANCES = 2
 HOURS_CHECK_EVERY = 4
 
-_REF_CLIPS_PER_LANGUAGE = 8
+# How many distinct reference speakers a cloning model rotates through per
+# language. Eight was enough for the 84-model run's per-language slices of a few
+# hours; a Hindi-only run gives single models 30-70 hours of one language, where
+# eight voices would make the speaker distribution the weakest part of the data.
+_REF_CLIPS_PER_LANGUAGE = int(os.getenv("AXORY_REF_CLIPS_PER_LANGUAGE", "8"))
 _FEED_BATCH_TIMEOUT_SEC = 1800.0
 _NO_PROGRESS_GRACE = 3       # consecutive empty slices before giving up on a model
 
@@ -171,6 +176,11 @@ class ModelRunner:
         self.needs_ref_text = self.supports_cloning and bool(
             entry.get("needs_ref_text", False)
         )
+        # Built-in voices to rotate through when the model does not clone. The
+        # catalog carries `voices` as {language: [names]} (or one flat list for
+        # every language); without it every clip from a preset model would be
+        # its one default speaker, however many voices the model ships.
+        self.voices = entry.get("voices") or {}
         self.architecture = str(entry.get("engine", "") or "unknown")
         self.repo_id = str(entry.get("repo_id", ""))
 
@@ -286,7 +296,12 @@ class ModelRunner:
             if self._stop.is_set():
                 return
             seq = self.ledger.next_seq(self.plan.slug, language, register)
-            filename = f"{self.plan.slug}_{language}_{register}_{seq:06d}.flac"
+            # The run tag keeps a profile's clips out of the names an earlier
+            # run already used in the same directory. The Azure SAS cannot
+            # delete, so a collision would silently replace someone else's
+            # clip with no way back.
+            tag = f"{settings.clip_tag}_" if settings.clip_tag else ""
+            filename = f"{self.plan.slug}_{language}_{tag}{register}_{seq:06d}.flac"
             speaker = "default"
             ref_path = None
             if references:
@@ -294,6 +309,13 @@ class ModelRunner:
                 # the same sequence number and the metadata stays truthful.
                 chosen = references[seq % len(references)]
                 speaker, ref_path = chosen.speaker, chosen.path
+            else:
+                presets = (
+                    self.voices.get(language) or self.voices.get("*") or []
+                    if isinstance(self.voices, dict) else list(self.voices)
+                )
+                if presets:
+                    speaker = str(presets[seq % len(presets)])
 
             clip_id = self.ledger.plan_clip(
                 model_slug=self.plan.slug, language=language, register=register,

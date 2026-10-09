@@ -1,4 +1,4 @@
-"""Move finished clips to S3 immediately and free the disk behind them.
+"""Move finished clips to object storage (S3 or Azure, see `s3io`) immediately and free the disk behind them.
 
 The volume is 250 GB and a full run produces roughly 590 GB of audio, so audio
 cannot accumulate: a clip is uploaded, confirmed in the ledger, and the local
@@ -235,8 +235,8 @@ class MetadataWriter:
                     s3io.put_bytes, payload, key, content_type="text/csv"
                 )
                 written += 1
-                log.debug("metadata flushed: s3://%s/%s (%d rows)",
-                          settings.bucket, key, len(rows))
+                log.debug("metadata flushed: %s (%d rows)",
+                          s3io.uri(settings.bucket, key), len(rows))
             except Exception as exc:
                 log.error("metadata upload failed for %s: %s", key, exc)
                 with self._lock:

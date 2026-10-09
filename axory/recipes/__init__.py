@@ -93,6 +93,8 @@ ALIASES: dict[str, str] = {
     # Qwen2 tokenizer named in `preprocessor_config.json`, which is why the
     # generated recipe's `AutoTokenizer.from_pretrained(repo)` could not work.
     "microsoft/VibeVoice-1.5B": "aoi-ot/VibeVoice-Large",
+    # Community Hindi finetune of VibeVoice-1.5B (Hindi profile).
+    "tarun7r/VibeVoice-Hindi-1.5B": "aoi-ot/VibeVoice-Large",
     # The catalog lists both Dia checkpoints as candidates and the recipe loads
     # the `-0626` re-export whichever one it is asked for, so the same file has
     # to be findable under both slugs.
@@ -100,6 +102,12 @@ ALIASES: dict[str, str] = {
     # Same `chatterbox-tts` package, a different class inside it; the recipe
     # picks the turbo class off the Hub id it is handed.
     "ResembleAI/chatterbox-turbo": "ResembleAI/chatterbox",
+    # The dedicated Hindi finetune of Chatterbox Multilingual (Hindi profile).
+    "ResembleAI/Chatterbox-Multilingual-hi": "ResembleAI/chatterbox",
+    # Orpheus' Hindi finetune is the same architecture and prompt format.
+    "canopylabs/3b-hi-ft-research_release": "canopylabs/orpheus-3b-0.1-ft",
+    # Both Indri sizes load through the same recipe.
+    "11mlabs/indri-0.1-124m-tts": "11mlabs/indri-0.1-350m-tts",
     # All three CosyVoice generations are the same source checkout and the same
     # four calls; the recipe picks the class off the YAML in the snapshot, so
     # every candidate id in the catalog's three rows resolves to that one file.

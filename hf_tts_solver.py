@@ -2570,13 +2570,25 @@ def resolve_tts_backend(hf_model_id: str) -> dict:
     ensure_torch_compile_safe()
     ensure_espeak_ready()
 
-    # Gated / unauthorized repos cannot be fixed by pip or LLM recipes.
+    # A curated recipe can declare `NOT_ON_HUB = True` when its weights come
+    # from somewhere else (a GitHub release, say) and the id is only a name.
+    # The Hub answers 401 for an id that does not exist, which the access probe
+    # below cannot tell from a gated repo, so it would quarantine the model.
+    not_on_hub = False
     try:
-        assert_hub_download_access(hf_model_id)
-    except HubAccessError as exc:
-        _quarantine(hf_model_id, str(exc), exc)
+        not_on_hub = "NOT_ON_HUB = True" in recipe_path(hf_model_id).read_text(
+            encoding="utf-8", errors="replace")
+    except OSError:
+        pass
 
-    hub_ctx = fetch_hub_context(hf_model_id)
+    # Gated / unauthorized repos cannot be fixed by pip or LLM recipes.
+    if not not_on_hub:
+        try:
+            assert_hub_download_access(hf_model_id)
+        except HubAccessError as exc:
+            _quarantine(hf_model_id, str(exc), exc)
+
+    hub_ctx = {} if not_on_hub else fetch_hub_context(hf_model_id)
     register_git_hints(list(hub_ctx.get("github_urls") or []))
     errors: list[str] = []
 

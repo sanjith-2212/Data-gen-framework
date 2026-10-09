@@ -67,6 +67,26 @@ RANKED_LANGUAGES: tuple[str, ...] = (
 _LANG_RANK = {code: i for i, code in enumerate(RANKED_LANGUAGES)}
 
 
+def register_mix() -> tuple[tuple[str, float], ...]:
+    """The register split for the active profile.
+
+    A profile may ship `config_<profile>/registers.json` — a list of
+    `[register, fraction]` pairs — to replace the default five registers. The
+    Hindi run uses this to draw on spoken-language corpora (conversational
+    speech transcripts, radio news, dialect speech) that the default registers
+    have no slot for.
+    """
+    path = settings.config_dir / "registers.json"
+    if path.is_file():
+        pairs = json.loads(path.read_text(encoding="utf-8"))
+        mix = tuple((str(name), float(frac)) for name, frac in pairs)
+        total = sum(frac for _, frac in mix)
+        if abs(total - 1.0) > 1e-6:
+            raise ValueError(f"{path}: register fractions sum to {total}, not 1")
+        return mix
+    return REGISTER_MIX
+
+
 def words_needed(hours: float) -> int:
     """Words of source text required to fill `hours` of speech at 150 wpm."""
     return math.ceil(hours * 60 * WORDS_PER_MINUTE)
@@ -238,15 +258,47 @@ def choose_languages(
     return tuple(chosen[:target_n])
 
 
+def _load_allocation_json(path: Path) -> list[AllocationRow]:
+    """A profile's allocation as JSON: a list of objects, one per model.
+
+    Same fields as the workbook's columns. `index` defaults to list position
+    (1-based) and is what a frozen plan refers back to, so append new models at
+    the end rather than inserting them.
+    """
+    rows: list[AllocationRow] = []
+    for position, item in enumerate(json.loads(path.read_text(encoding="utf-8")), 1):
+        languages = tuple(item.get("languages") or ())
+        rows.append(AllocationRow(
+            index=int(item.get("index", position)),
+            name=str(item["name"]).strip(),
+            n_languages=int(item.get("n_languages") or len(languages) or 1),
+            voice_category=str(item.get("voice_category", "")).strip(),
+            voice_detail=str(item.get("voice_detail", "")).strip(),
+            diversity_score=float(item.get("diversity_score", 0) or 0),
+            speed=float(item.get("speed", 1) or 1),
+            framework=str(item.get("framework", "none") or "none").strip(),
+            target_hours=float(item.get("target_hours", 0) or 0),
+            gpu_hours=float(item.get("gpu_hours", 0) or 0),
+            auto_languages=languages,
+            notes=str(item.get("notes", "")).strip(),
+        ))
+    log.info("loaded %d allocation rows from %s", len(rows), path)
+    return rows
+
+
 def load_allocation(xlsx_path: Optional[Path] = None) -> list[AllocationRow]:
     """Parse the Allocation sheet into typed rows, in workbook order.
 
     Workbook order is load-bearing: the pool cursors hand out slices in this
-    order, so changing it would change every model's text.
+    order, so changing it would change every model's text. A `.json` path is
+    read as a profile allocation instead (see `_load_allocation_json`).
     """
+    path = Path(xlsx_path or settings.allocation_xlsx)
+    if path.suffix.lower() == ".json":
+        return _load_allocation_json(path)
+
     import openpyxl  # imported lazily; only planning needs it
 
-    path = Path(xlsx_path or settings.allocation_xlsx)
     workbook = openpyxl.load_workbook(path, data_only=True, read_only=True)
     sheet = workbook["Allocation"]
     rows: list[AllocationRow] = []
@@ -302,7 +354,7 @@ def build_plans(
         words_per_lang = math.ceil(total_words / len(languages))
         plan = ModelPlan(row=row, languages=languages)
         for language in languages:
-            for register, fraction in REGISTER_MIX:
+            for register, fraction in register_mix():
                 n_words = max(1, round(words_per_lang * fraction))
                 start, end = pools.claim(language, register, n_words)
                 plan.slices.append(

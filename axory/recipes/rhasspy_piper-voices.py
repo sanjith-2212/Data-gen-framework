@@ -60,6 +60,12 @@ import os
 import threading
 
 _REPO_ID = "rhasspy/piper-voices"
+
+# Every Hindi voice in the catalogue (all three are single-speaker, `medium`).
+# A `voice_id` naming a catalogue key selects that voice directly, which is how
+# the pipeline rotates a preset row through all of a language's voices instead
+# of the two `_choose` would pick on its own.
+HINDI_VOICES = ["hi_IN-pratham-medium", "hi_IN-priyamvada-medium", "hi_IN-rohan-medium"]
 _INDEX_FILE = "voices.json"
 
 # Most voices first, so a language with several gets its best one.
@@ -154,7 +160,7 @@ def load(hf_model_id: str, device: str):
     return _Runtime(index, use_cuda)
 
 
-def _choose(runtime, family: str, text: str):
+def _choose(runtime, family: str, text: str, voice_id: str = ""):
     """(voice entry, speaker_id) for this clip, stable under a re-run."""
     voices = runtime.index.get(family)
     if not voices:
@@ -163,12 +169,17 @@ def _choose(runtime, family: str, text: str):
             + (" (known gap in the catalogue)" if family in _MISSING_LANGUAGES else "")
         )
 
+    digest = int(hashlib.sha256(text.encode("utf-8")).hexdigest()[:16], 16)
+    named = next((v for v in voices if v["key"] == (voice_id or "").strip()), None)
+    if named is not None:
+        speaker_id = (digest >> 32) % named["num_speakers"] if named["num_speakers"] > 1 else None
+        return named, speaker_id
+
     shortlist = [voices[0]]
     widest = max(voices, key=lambda v: v["num_speakers"])
     if widest is not voices[0] and len(shortlist) < _VOICES_PER_LANGUAGE:
         shortlist.append(widest)
 
-    digest = int(hashlib.sha256(text.encode("utf-8")).hexdigest()[:16], 16)
     voice = shortlist[digest % len(shortlist)]
     # Second, independent slice of the digest: using the same one would tie the
     # speaker to the voice and halve the effective variety.
@@ -200,14 +211,12 @@ def synthesize(runtime, text: str, out_wav: str, *, voice_id: str = "default",
     import soundfile as sf
     from piper import SynthesisConfig
 
-    # Piper has no cloning; `voice_id` only ever arrives as "default" here, and
-    # a reference path would be meaningless to a preset-voice VITS.
-    del voice_id
-
+    # Piper has no cloning; `voice_id` is either a catalogue voice key (used
+    # as-is) or anything else, which falls back to the hashed choice.
     requested = (language or "").strip().lower()
     family = "en" if requested in _UNSPECIFIED else requested.split("_")[0][:2]
 
-    entry, speaker_id = _choose(runtime, family, text)
+    entry, speaker_id = _choose(runtime, family, text, voice_id)
     voice = _voice(runtime, entry)
 
     chunks = [

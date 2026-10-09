@@ -89,6 +89,7 @@ def setup_logging(run_name: str = "axory", level: str = "") -> Path:
         "botocore", "boto3", "urllib3", "s3transfer", "filelock",
         "huggingface_hub", "datasets", "fsspec", "matplotlib", "numba",
         "httpx", "httpcore", "requests", "asyncio", "PIL", "torio", "numexpr",
+        "azure", "aiohttp",
     ):
         logging.getLogger(noisy).setLevel(
             os.getenv("AXORY_LIB_LOG_LEVEL", "WARNING").upper()

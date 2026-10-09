@@ -11,6 +11,7 @@ The commands are ordered the way a run actually goes:
     axory plan          # freeze the word allocation
     axory preflight     # do the transcript sources resolve, per language?
     axory refspeakers   # which languages have reference audio?
+    axory refpool       # (Hindi) build a local pool of real reference speakers
     axory pools         # build the transcript corpus
     axory smoke         # measure parallelism, upload a clip per model
     axory run           # the real thing
@@ -421,6 +422,26 @@ def cmd_refspeakers(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_refpool(args: argparse.Namespace) -> int:
+    from axory import refpool
+
+    entries = refpool.build(
+        args.language, target=args.target, per_speaker=args.per_speaker,
+        indicvoices_shards=args.indicvoices_shards,
+    )
+    speakers = {e.speaker for e in entries}
+    by_source: dict[str, int] = {}
+    by_gender: dict[str, int] = {}
+    for e in entries:
+        by_source[e.source] = by_source.get(e.source, 0) + 1
+        by_gender[e.gender or "?"] = by_gender.get(e.gender or "?", 0) + 1
+    print(f"{len(entries)} reference clips from {len(speakers)} speakers")
+    print("  by source: " + ", ".join(f"{k}={v}" for k, v in sorted(by_source.items())))
+    print("  by gender: " + ", ".join(f"{k}={v}" for k, v in sorted(by_gender.items())))
+    print(f"  index: {refpool.index_path(args.language)}")
+    return 0 if entries else 1
+
+
 def cmd_pools(args: argparse.Namespace) -> int:
     from axory.transcripts import pools
 
@@ -662,6 +683,14 @@ def build_parser() -> argparse.ArgumentParser:
     refs = sub.add_parser("refspeakers", help="index reference speaker audio")
     refs.add_argument("--refresh", action="store_true", help="re-list the bucket")
     refs.set_defaults(func=cmd_refspeakers)
+
+    refpool_cmd = sub.add_parser(
+        "refpool", help="build a local pool of real reference speakers (Hindi)")
+    refpool_cmd.add_argument("--language", default="hi")
+    refpool_cmd.add_argument("--target", type=int, default=2000)
+    refpool_cmd.add_argument("--per-speaker", type=int, default=2)
+    refpool_cmd.add_argument("--indicvoices-shards", type=int, default=8)
+    refpool_cmd.set_defaults(func=cmd_refpool)
 
     pools = sub.add_parser("pools", help="build the transcript corpus")
     pools.add_argument("--only", nargs="*", default=[], metavar="LANG/REGISTER")

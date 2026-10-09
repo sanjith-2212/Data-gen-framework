@@ -74,6 +74,10 @@ import unicodedata
 
 _UNSPECIFIED = {"", "auto", "default", "und", "unknown", "none"}
 
+# The ten released styles. Language-independent, so all of them speak Hindi;
+# the pipeline rotates `voice_id` through this list.
+HINDI_VOICES = ["F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5"]
+
 # Hub id -> the package's own model name. `TTS(model=...)` takes the latter and
 # resolves the repo and its pinned revision itself.
 _MODEL_FOR_REPO = {

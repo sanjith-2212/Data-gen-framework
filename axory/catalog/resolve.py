@@ -51,7 +51,7 @@ from axory.plan import RANKED_LANGUAGES, slugify
 
 log = get_logger("axory.catalog.resolve")
 
-OUTPUT_PATH = settings.repo_root / "config_v1" / "catalog_resolved.json"
+OUTPUT_PATH = settings.config_dir / "catalog_resolved.json"
 SUPPORTED_LANGUAGES = set(RANKED_LANGUAGES)
 
 STATUS_OK = "ok"
@@ -111,6 +111,9 @@ class ResolvedModel:
     note: str = ""
     reason: str = ""
     checked_at: float = 0.0
+    # Preset voices to rotate through, {language: [names]} (see generate.py).
+    voices: dict = field(default_factory=dict)
+    license: str = ""
 
 
 def _weight_files(siblings: Iterable[Any]) -> list[str]:

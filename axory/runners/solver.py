@@ -189,6 +189,13 @@ class SolverBackend(SingleShotBackend):
         candidates = ["en"]
         if self.language_hint not in {"Auto", "per-request", "en", ""}:
             candidates.append(self.language_hint)
+        # A profile with a local speaker pool (the Hindi run) may have no
+        # English references at all; its own language goes first then.
+        from axory import refpool  # noqa: PLC0415
+
+        local = [d.parent.name for d in settings.refspk_dir.glob("*/pool")
+                 if refpool.index_path(d.parent.name).is_file()]
+        candidates = local + [c for c in candidates if c not in local]
         # Transcribed first for the prompt-continuation models. Handing one of
         # those an untranscribed clip is not a milder version of the same probe:
         # it cannot tell where the prompt ends, so the output truncates and the

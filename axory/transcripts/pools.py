@@ -246,13 +246,9 @@ def _drain(
 ) -> None:
     """Pull from one source until the pool hits `goal` or the source ends."""
     log.debug("streaming %s for %s", source.describe(), language)
-    documents = src.iter_texts(source, token=token)
-    utterances: Iterator[Utterance] = segment_stream(
-        documents, language, target_words=target_words, max_words=max_words
-    )
     last_logged = state.words
     started = time.time()
-    for utterance in utterances:
+    for label, utterance in _utterances(source, language, target_words, max_words, token):
         digest = _digest(utterance.text)
         if digest in state.seen:
             continue
@@ -262,7 +258,7 @@ def _drain(
             "w": state.words,
             "n": round(utterance.words, 2),
             "t": utterance.text,
-            "s": source.label,
+            "s": label,
         }
         handle.write(json.dumps(record, ensure_ascii=False) + "\n")
         state.lines += 1
@@ -280,6 +276,54 @@ def _drain(
             break
     handle.flush()
     os.fsync(handle.fileno())
+
+
+def _utterances(
+    source: src.CorpusSource,
+    language: str,
+    target_words: float,
+    max_words: float,
+    token: str,
+) -> Iterator[tuple[str, Utterance]]:
+    """(source label, utterance) pairs; a `mix` source interleaves its parts.
+
+    Interleaving is deterministic credit-based round robin: every part earns
+    its weight each turn and the richest part emits the next utterance, so the
+    pool's composition tracks the weights line by line rather than only on
+    average — which matters because consecutive lines go to the same model.
+    A part that ends or fails drops out and the rest share its weight.
+    """
+    if source.kind != "mix":
+        documents = src.iter_texts(source, token=token)
+        min_words = float(source.option("min_words") or 0)
+        for utterance in segment_stream(
+            documents, language, target_words=target_words, max_words=max_words
+        ):
+            if utterance.words >= min_words:
+                yield source.label, utterance
+        return
+
+    streams = {
+        part.label: _utterances(part, language, target_words, max_words, token)
+        for part in source.parts
+    }
+    weights = {part.label: w for part, w in zip(source.parts, source.weights)}
+    credit = {label: 0.0 for label in streams}
+    while streams:
+        total = sum(weights[label] for label in streams)
+        for label in streams:
+            credit[label] += weights[label] / total
+        label = max(streams, key=lambda name: credit[name])
+        credit[label] -= 1.0
+        try:
+            yield next(streams[label])
+        except StopIteration:
+            log.info("  mix %s: part %s exhausted", source.label, label)
+            del streams[label]
+        except Exception as exc:
+            log.warning("  mix %s: part %s failed (%s: %s); continuing without it",
+                        source.label, label, type(exc).__name__, exc)
+            del streams[label]
 
 
 def _record(

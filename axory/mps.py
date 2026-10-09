@@ -171,11 +171,17 @@ def session(enabled: bool = True) -> Iterator[bool]:
         log.info("MPS disabled by request; workers sharing a GPU will time-slice")
         yield False
         return
+    # Another process (a second run lane, say) may already own the daemon;
+    # taking it down when this session ends would kill that process's workers
+    # mid-batch. Only the session that started it stops it.
+    owned = not running()
     active = start()
     try:
         yield active
     finally:
-        if active:
+        # AXORY_MPS_KEEP=1 leaves the daemon up regardless, for runs split
+        # across concurrent processes where any of them may finish first.
+        if active and owned and not os.getenv("AXORY_MPS_KEEP"):
             stop()
 
 

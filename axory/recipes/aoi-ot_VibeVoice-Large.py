@@ -50,6 +50,11 @@ _CFG_SCALE = 1.3
 
 _SAMPLE_RATE = 24000
 
+# `generate` runs a padded batch natively (per-item `finished_tags`, per-item
+# audio chunks), so a batch of scripts costs little more than one: measured
+# ~0.6x realtime single vs several x batched on the Hindi 1.5B checkpoint.
+MAX_BATCH = 16
+
 # The recipe protocol's "caller did not say" values, plus the probe's "default"
 # for voice_id. Neither is a path to reference audio.
 _UNSPECIFIED = {"", "auto", "default", "und", "unknown", "none"}
@@ -96,6 +101,42 @@ def _reference(voice_id: str):
     if not candidate or candidate.lower() in _UNSPECIFIED:
         return None
     return candidate if os.path.isfile(candidate) else None
+
+
+def synthesize_batch(runtime, texts, out_wavs, *, voice_ids, languages) -> list:
+    import torch
+
+    references = [_reference(v) for v in voice_ids]
+    if any(r is None for r in references):
+        raise RuntimeError("VibeVoice needs a readable reference clip for every item")
+    inputs = runtime.processor(
+        text=[f"Speaker 0: {t}" for t in texts],
+        voice_samples=[[r] for r in references],
+        padding=True, return_tensors="pt", return_attention_mask=True,
+    )
+    inputs = {
+        key: (value.to(runtime.model.device) if hasattr(value, "to") else value)
+        for key, value in inputs.items()
+    }
+    with torch.inference_mode():
+        output = runtime.model.generate(
+            **inputs, cfg_scale=_CFG_SCALE, tokenizer=runtime.processor.tokenizer,
+            show_progress_bar=False,
+        )
+    rates = []
+    for index, out_wav in enumerate(out_wavs):
+        try:
+            samples = output.speech_outputs[index]
+            samples = samples.detach().float().cpu().numpy().squeeze()
+            if samples.size < _SAMPLE_RATE // 4:
+                raise RuntimeError("empty")
+            sf.write(out_wav, samples, _SAMPLE_RATE)
+            rates.append(_SAMPLE_RATE)
+        except Exception:
+            rates.append(None)
+    if not any(rates):
+        raise RuntimeError("VibeVoice wrote no audio for any item in the batch")
+    return rates
 
 
 def synthesize(runtime, text: str, out_wav: str, *, voice_id: str = "default",

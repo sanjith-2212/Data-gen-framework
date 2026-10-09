@@ -1,0 +1,991 @@
+[
+ {
+  "name": "F5-Hindi-24KHz",
+  "slug": "F5-Hindi-24KHz",
+  "status": "ok",
+  "repo_id": "SPRINGLab/F5-Hindi-24KHz",
+  "engine": "f5-tts",
+  "voice": "clone",
+  "needs_ref_text": true,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {},
+  "license": "cc-by-4.0",
+  "note": "F5 Small (151M), stock f5-tts + repo vocab. Batch fixes: attn mask on, per-item text embedding (GRN padding leak), broadcast SDPA mask. Throughput measured under heavy GPU/CPU contention (approximate).",
+  "reason": "",
+  "checked_at": 1791387219.7567608
+ },
+ {
+  "name": "Sooktam-2",
+  "slug": "Sooktam-2",
+  "status": "ok",
+  "repo_id": "bharatgenai/sooktam2",
+  "engine": "f5-tts-cls",
+  "voice": "clone",
+  "needs_ref_text": true,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {},
+  "license": "BharatGen non-commercial",
+  "note": "F5 v1 Base with vendored src + CLS (indic_unified_parser) tokenizer; sooktam.safetensors. Patched vendored DiT conv-pos-embed masking for batches. Throughput measured under contention.",
+  "reason": "",
+  "checked_at": 1791387219.7567701
+ },
+ {
+  "name": "Indic-Mio",
+  "slug": "Indic-Mio",
+  "status": "ok",
+  "repo_id": "SPRINGLab/Indic-Mio",
+  "engine": "miotts",
+  "voice": "clone",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {},
+  "license": "apache-2.0",
+  "note": "Qwen3-0.6B LM -> MioCodec content tokens; speaker via MioCodec-25Hz-44.1kHz-v2 global embedding of the reference (cached per ref). HF generate batched; vLLM would be faster.",
+  "reason": "",
+  "checked_at": 1791387219.7567747
+ },
+ {
+  "name": "IndicF5",
+  "slug": "IndicF5",
+  "status": "ok",
+  "repo_id": "ai4bharat/IndicF5",
+  "engine": "f5-tts",
+  "voice": "clone",
+  "needs_ref_text": true,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {},
+  "license": "mit",
+  "note": "Isolated py3.10 env, stock f5-tts F5TTS_Base (pre-v1 layout) loading the repo's model.safetensors (ema_model._orig_mod. prefix stripped); repo's trust_remote_code wrapper not used. Weights fp32 + bf16 autocast for the DiT only (fp16 overflows -> clipped noise; full bf16 breaks the ODE time grid). Batched CFM.sample with attention-mask + per-item text-embed fixes from F5-Hindi; batch CER equals sin",
+  "reason": "",
+  "checked_at": 1791387219.7567773
+ },
+ {
+  "name": "DhVaani-0.5",
+  "slug": "DhVaani-0.5",
+  "status": "ok",
+  "repo_id": "ARTPARK-IISc/DhVaani-0.5",
+  "engine": "zipvoice (flow matching, char tokenizer)",
+  "voice": "clone",
+  "needs_ref_text": true,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {},
+  "license": "apache-2.0",
+  "note": "Isolated py3.10 env using the repo's bundled _backend/zipvoice (path-checked so a ZipVoice/LuxTTS checkout cannot shadow it). Batched ZipVoice.sample over mixed references (padded prompt features + lens), per-item vocode; upstream prompt prep (silence removal, RMS boost, add_punctuation), 16 steps, guidance 1.0; no loudness attenuation back to the prompt (as in the k2-fsa_ZipVoice recipe). CER 0.0",
+  "reason": "",
+  "checked_at": 1791387219.756779
+ },
+ {
+  "name": "Svara-TTS-v1",
+  "slug": "Svara-TTS-v1",
+  "status": "ok",
+  "repo_id": "kenpath/svara-tts-v1",
+  "engine": "orpheus-snac",
+  "voice": "preset",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {
+   "hi": [
+    "Hindi (Female)",
+    "Hindi (Male)",
+    "Bhojpuri (Female)",
+    "Bhojpuri (Male)",
+    "Magahi (Female)",
+    "Magahi (Male)",
+    "Maithili (Female)",
+    "Maithili (Male)",
+    "Chhattisgarhi (Female)",
+    "Chhattisgarhi (Male)"
+   ]
+  },
+  "license": "apache-2.0",
+  "note": "10 voices confirmed distinct (ECAPA 10 clusters, F0 by gender). Other 28 Svara speaker names read Hindi fine but collapse to one generic voice -> excluded. Batch measured on shared GPU; larger batches likely faster.",
+  "reason": "",
+  "checked_at": 1791387219.7567816
+ },
+ {
+  "name": "Veena",
+  "slug": "Veena",
+  "status": "ok",
+  "repo_id": "maya-research/Veena",
+  "engine": "orpheus-snac",
+  "voice": "preset",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {
+   "hi": [
+    "maitri"
+   ]
+  },
+  "license": "apache-2.0",
+  "note": "Speaker tokens (11 exist) barely condition this checkpoint: mostly one female voice, random male ~1/3. Pinned to 'maitri' (only stable one). Treat as single-voice.",
+  "reason": "",
+  "checked_at": 1791387219.7567842
+ },
+ {
+  "name": "snorTTS-Indic",
+  "slug": "snorTTS-Indic",
+  "status": "ok",
+  "repo_id": "snorbyte/snorTTS-Indic-v0",
+  "engine": "orpheus-snac",
+  "voice": "preset",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {
+   "hi": [
+    "hindi159",
+    "hindi49",
+    "hindi43"
+   ]
+  },
+  "license": "apache-2.0",
+  "note": "3 distinct native Hindi voices. 21 cross-lingual speaker ids collapse onto hindi159's voice -> excluded.",
+  "reason": "",
+  "checked_at": 1791387219.756787
+ },
+ {
+  "name": "Orpheus-TTS",
+  "slug": "Orpheus-TTS",
+  "status": "ok",
+  "repo_id": "canopylabs/3b-hi-ft-research_release",
+  "engine": "orpheus-snac",
+  "voice": "preset",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {
+   "hi": [
+    "ऋतिका"
+   ]
+  },
+  "license": "apache-2.0 (llama base)",
+  "note": "Uses existing Orpheus recipe (now honours voice_id). Any name -> same female voice (one ECAPA cluster).",
+  "reason": "",
+  "checked_at": 1791387219.7567885
+ },
+ {
+  "name": "Indri-TTS-350M",
+  "slug": "Indri-TTS-350M",
+  "status": "ok",
+  "repo_id": "11mlabs/indri-0.1-350m-tts",
+  "engine": "gpt2-mimi",
+  "voice": "preset",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {
+   "hi": [
+    "[spkr_68]",
+    "[spkr_69]",
+    "[spkr_70]",
+    "[spkr_62]",
+    "[spkr_53]",
+    "[spkr_60]",
+    "[spkr_75]",
+    "[spkr_77]",
+    "[spkr_66]"
+   ]
+  },
+  "license": "cc-by-sa-4.0 (non-commercial per card)",
+  "note": "9 distinct Indian voices (ECAPA 9 clusters). bf16. 1024-position context caps clips ~9 s; over-long lines fail rather than truncate (~1/64).",
+  "reason": "",
+  "checked_at": 1791387219.7567909
+ },
+ {
+  "name": "Indri-TTS-124M",
+  "slug": "Indri-TTS-124M",
+  "status": "ok",
+  "repo_id": "11mlabs/indri-0.1-124m-tts",
+  "engine": "gpt2-mimi",
+  "voice": "preset",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {
+   "hi": [
+    "[spkr_68]",
+    "[spkr_69]",
+    "[spkr_70]",
+    "[spkr_62]",
+    "[spkr_53]",
+    "[spkr_60]",
+    "[spkr_75]",
+    "[spkr_77]",
+    "[spkr_66]"
+   ]
+  },
+  "license": "cc-by-sa-4.0",
+  "note": "Same recipe as 350m via alias. 9 distinct voices (ECAPA 9 clusters), CER median 0.083.",
+  "reason": "",
+  "checked_at": 1791387219.7567925
+ },
+ {
+  "name": "Vyom-TTS-Hindi-3B",
+  "slug": "Vyom-TTS-Hindi-3B",
+  "status": "ok",
+  "repo_id": "atx-labs/Vyom-TTS-Hindi-3B",
+  "engine": "snac_lm (Orpheus 3B LoRA finetune)",
+  "voice": "preset",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {
+   "hi": [
+    "female"
+   ]
+  },
+  "license": "mit",
+  "note": "Shared venv, loaded as plain LlamaForCausalLM (no trust_remote_code), stock Orpheus prompt without speaker tag, card sampling T0.6/top_p0.95/rp1.1. Single female voice; voice_id ignored. CER 0.06-0.18 (22 clips): content complete but mispronunciations (vowel/aspiration errors); T=0.4/0.2 did not help (0.116/0.109), so it is the model, consistent with the card's own CER ~0.06-0.11. Throughput measu",
+  "reason": "",
+  "checked_at": 1791387219.7567956
+ },
+ {
+  "name": "Indic-Speak",
+  "slug": "Indic-Speak",
+  "status": "ok",
+  "repo_id": "bodhan-ai/indic-speak",
+  "engine": "snac_lm (Orpheus-style Llama-3.2-3B + SNAC codes -> Indic Vocos)",
+  "voice": "preset",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {
+   "hi": [
+    "Amit",
+    "Kavya",
+    "Prastuti",
+    "Ankur",
+    "Ishita",
+    "Sourav",
+    "Gwrbw",
+    "Sansuma",
+    "Preeti",
+    "Sham",
+    "Dhara",
+    "Parth",
+    "Deepika",
+    "Adarsh",
+    "Zoon",
+    "Ishfaq",
+    "Anjali",
+    "Sandeep",
+    "Vaidehi",
+    "Madhukar",
+    "Lakshmi",
+    "Kiran",
+    "Thoibi",
+    "Chaoba",
+    "Anagha",
+    "Chinmay",
+    "Srijana",
+    "Sagar",
+    "Itishree",
+    "Akash",
+    "Kaur",
+    "Manpreet",
+    "Bharati",
+    "Aryaman",
+    "Phulmani",
+    "Sibu",
+    "Moomal",
+    "Rano",
+    "Anitha",
+    "Arun",
+    "Sravani",
+    "Vamsi",
+    "Saba",
+    "Zaid",
+    "Bhima",
+    "Dhulji",
+    "Govind",
+    "Jhamku",
+    "Kanku",
+    "Sarju",
+    "Tantya"
+   ]
+  },
+  "license": "Bodhan AI Open Model License (custom, see repo)",
+  "note": "Shared venv (transformers>=5). Prompt <|start_of_human|><bos><|speaker>NAME<speaker|>\\n TEXT ... <|start_of_speech|>; decoding = SNAC quantizer.from_codes -> repo's fine-tuned Vocos. Card sampling T0.6/top_p0.9/rp1.2. Native Hindi voices Amit (M) / Kavya (F) first; all 51 distinct names (44 Rasa studio voices + 7 Bhili) speak Hindi intelligibly (CER 0.00-0.20, median ~0.06; Bhili + Gwrbw/Sansuma/I",
+  "reason": "",
+  "checked_at": 1791387219.7567985
+ },
+ {
+  "name": "VoxCPM2",
+  "slug": "VoxCPM2",
+  "status": "ok",
+  "repo_id": "openbmb/VoxCPM2",
+  "engine": "voxcpm2",
+  "voice": "clone",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {},
+  "license": "apache-2.0",
+  "note": "Ultimate cloning (prompt+reference) when a .txt sidecar exists, plain reference otherwise; prompt cache per reference path. torch.compile on by default. No native batching (batch dim fixed at 1) -> scale with instances (6 GB each). CER 0.00-0.12 on 6 sentences. Measured with the GPU shared by other agents.",
+  "reason": "",
+  "checked_at": 1791387219.7568004
+ },
+ {
+  "name": "MOSS-TTS-v1.5",
+  "slug": "MOSS-TTS-v1.5",
+  "status": "ok",
+  "repo_id": "OpenMOSS-Team/MOSS-TTS-v1.5",
+  "engine": "moss_tts_delay",
+  "voice": "clone",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {},
+  "license": "apache-2.0",
+  "note": "8B Qwen3 delay-pattern codec LM, trust_remote_code, transformers==5.0.0 isolated env. Language tag 'Hindi' always sent. Reference encoded via soundfile + encode_audios_from_wav (avoids torchaudio/torchcodec), cached per path. Batch 8 = x9.95 (26 GB peak); batch 16 measured x5.9 under GPU contention - let the smoke ladder pick. CER 0.02-0.17 over 16 clips.",
+  "reason": "",
+  "checked_at": 1791387219.756802
+ },
+ {
+  "name": "KittenTTS-2",
+  "slug": "KittenTTS-2",
+  "status": "ok",
+  "repo_id": "KittenML/kitten-tts-2",
+  "engine": "kittentts2",
+  "voice": "clone",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {},
+  "license": "Stellon Labs Community License (non-commercial / limited commercial)",
+  "note": "1.7B ternary speech LM (kittenml pkg). Clones Hindi refs; transcript passed from .txt sidecar (else upstream loads Whisper per worker). Falls back to built-in 'Hindi' voice with no ref. normalize=False. Torch backend is single-sequence -> scale with instances (4.8 GB each). CER 0.02-0.20 over 8 clips.",
+  "reason": "",
+  "checked_at": 1791387219.7568035
+ },
+ {
+  "name": "ZONOS2",
+  "slug": "ZONOS2",
+  "status": "ok",
+  "repo_id": "Zyphra/ZONOS2",
+  "engine": "zonos2",
+  "voice": "clone",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {},
+  "license": "apache-2.0",
+  "note": "Mini-SGLang offline TTSLLM (continuous batching). Recipe self-provisions libnuma.so.1 (Ubuntu .deb, ctypes preload) and a CUDA 12.8 nvcc home (NVIDIA redist) inside the venv because host nvcc 12.6 cannot JIT sm_120; first load downloads ~80 MB. Free port patched into EngineConfig.distributed_addr (fixed 23333 upstream) so multiple instances can coexist. KV cache pinned via num_page_override (64 re",
+  "reason": "",
+  "checked_at": 1791387219.7568052
+ },
+ {
+  "name": "Higgs-TTS-3",
+  "slug": "Higgs-TTS-3",
+  "status": "ok",
+  "repo_id": "bosonai/higgs-tts-3-4b",
+  "engine": "higgs_multimodal_qwen3",
+  "voice": "clone",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {},
+  "license": "Boson Higgs TTS 3 research & non-commercial",
+  "note": "vllm==0.30.0 + vllm-omni==0.30.0 offline Omni engine (torch 2.13+cu130). Custom deploy YAML written at load: stage0 gpu_memory_utilization=AXORY_HIGGS_GPU_FRACTION (default 0.22), stage1 a third of that; TRITON_ATTN instead of FlashInfer (FlashInfer JIT needs CUDA>=12.9 toolkit); FLASHINFER_CUDA_ARCH_LIST=12.0a, VLLM_USE_FLASHINFER_SAMPLER=0. Single clip CER 0.000 via try_recipe. Batch benchmark f",
+  "reason": "",
+  "checked_at": 1791387219.7568073
+ },
+ {
+  "name": "XTTS-v2",
+  "slug": "XTTS-v2",
+  "status": "ok",
+  "repo_id": "coqui/XTTS-v2",
+  "engine": "xtts",
+  "voice": "clone",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {},
+  "license": "CPML (non-commercial)",
+  "note": "Isolated py3.12 env, torch 2.8 pinned (coqui-tts needs torchcodec from torch 2.9, no FFmpeg libs here); transformers<5. Latents cached per ref. Also honours 58 studio speaker names. Scale via instances.",
+  "reason": "",
+  "checked_at": 1791387219.7568088
+ },
+ {
+  "name": "SeamlessM4T-v2",
+  "slug": "SeamlessM4T-v2",
+  "status": "ok",
+  "repo_id": "facebook/seamless-m4t-v2-large",
+  "engine": "seamless_m4t_v2",
+  "voice": "preset",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {
+   "hi": [
+    "s",
+    "p",
+    "k",
+    "0",
+    "0",
+    "0",
+    ".",
+    ".",
+    "s",
+    "p",
+    "k",
+    "1",
+    "9",
+    "9",
+    " ",
+    "(",
+    "H",
+    "I",
+    "N",
+    "D",
+    "I",
+    "_",
+    "V",
+    "O",
+    "I",
+    "C",
+    "E",
+    "S",
+    " ",
+    "i",
+    "n",
+    " ",
+    "r",
+    "e",
+    "c",
+    "i",
+    "p",
+    "e",
+    ",",
+    " ",
+    "2",
+    "0",
+    "0",
+    " ",
+    "i",
+    "d",
+    "s",
+    ")"
+   ]
+  },
+  "license": "CC-BY-NC-4.0",
+  "note": "Shared venv (transformers 5.19), hin->hin T2ST via SeamlessM4Tv2ForTextToSpeech, safetensors only. All 200 vocoder speakers pass CER (<0.13), median F0 109-243 Hz. Text decoder occasionally paraphrases a word (e.g. sundarta->khubsurti); metadata transcript is the input text.",
+  "reason": "",
+  "checked_at": 1791387219.7568107
+ },
+ {
+  "name": "VibeVoice-Hindi-1.5B",
+  "slug": "VibeVoice-Hindi-1.5B",
+  "status": "ok",
+  "repo_id": "tarun7r/VibeVoice-Hindi-1.5B",
+  "engine": "vibevoice",
+  "voice": "clone",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {},
+  "license": "MIT",
+  "note": "Served by the shared aoi-ot_VibeVoice-Large recipe; I added synthesize_batch + MAX_BATCH=16 to that recipe (also speeds up the VibeVoice-7B/1.5B rows). One single clip had CER 0.28, the rest 0.02-0.13.",
+  "reason": "",
+  "checked_at": 1791387219.7568123
+ },
+ {
+  "name": "Magpie-TTS-Multilingual",
+  "slug": "Magpie-TTS-Multilingual",
+  "status": "ok",
+  "repo_id": "nvidia/magpie_tts_multilingual_357m",
+  "engine": "nemo_magpie",
+  "voice": "preset",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {
+   "hi": [
+    "Aria",
+    "Jason",
+    "John",
+    "Leo",
+    "Sofia"
+   ]
+  },
+  "license": "NVIDIA Open Model License",
+  "note": "Isolated py3.12, nemo_toolkit 3.0.0 + pyopenjtalk. Fixed NeMo bug: hi mapped to missing tokenizer -> english_phoneme (empty phonemes); recipe forces hindi_phoneme. Batched generate_speech path tested (batch 20, per-item speakers).",
+  "reason": "",
+  "checked_at": 1791387219.756815
+ },
+ {
+  "name": "Indic-Parler-TTS",
+  "slug": "Indic-Parler-TTS",
+  "status": "ok",
+  "repo_id": "ai4bharat/indic-parler-tts",
+  "engine": "parler_tts",
+  "voice": "preset",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {
+   "hi": [
+    "Rohit",
+    "Divya",
+    "Aman",
+    "Rani",
+    "male_low",
+    "male_mid",
+    "male_high",
+    "male_deep",
+    "female_low",
+    "female_mid",
+    "female_high",
+    "female_bright"
+   ]
+  },
+  "license": "Apache-2.0",
+  "note": "Recipe written (separate flan-t5 description tokenizer, per-item audios_length trimming, deterministic descriptions). Isolated py3.10 venv already built; load fails only on the 403 gate. Test: scratch/d1/rtest.py ai4bharat/indic-parler-tts /tmp/x --voices Rohit,Divya,male_low --batch 16",
+  "reason": "",
+  "checked_at": 1791387219.7568173
+ },
+ {
+  "name": "Goonj-Kokoro",
+  "slug": "Goonj-Kokoro",
+  "status": "ok",
+  "repo_id": "BH-Builds/goonj-1-82M",
+  "engine": "kokoro",
+  "voice": "preset",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {
+   "hi": [
+    "hi_meera",
+    "hi_ravi",
+    "hi_shivani",
+    "hi_atul",
+    "bed_hindi",
+    "en_aman",
+    "en_ananya",
+    "en_arjun",
+    "en_dev",
+    "en_divya",
+    "en_kabir",
+    "en_nisha",
+    "en_priya",
+    "en_sameer",
+    "en_tara"
+   ]
+  },
+  "license": "apache-2.0",
+  "note": "Kokoro fine-tune, 15 personas all speak Hindi. Training data is synthetic (ElevenLabs refs -> Fish S2-Pro). Isolated env py3.12.",
+  "reason": "",
+  "checked_at": 1791387219.7568202
+ },
+ {
+  "name": "Bark",
+  "slug": "Bark",
+  "status": "ok",
+  "repo_id": "suno/bark",
+  "engine": "bark",
+  "voice": "preset",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {
+   "hi": [
+    "v2/hi_speaker_0",
+    "v2/hi_speaker_1",
+    "v2/hi_speaker_2",
+    "v2/hi_speaker_3",
+    "v2/hi_speaker_4",
+    "v2/hi_speaker_5",
+    "v2/hi_speaker_6",
+    "v2/hi_speaker_7",
+    "v2/hi_speaker_8",
+    "v2/hi_speaker_9"
+   ]
+  },
+  "license": "mit",
+  "note": "Main venv (transformers BarkModel). One speaker prompt per generate(), so batches are split per voice; scale with instances. Slow.",
+  "reason": "",
+  "checked_at": 1791387219.7568219
+ },
+ {
+  "name": "SYSPIN-VITS",
+  "slug": "SYSPIN-VITS",
+  "status": "ok",
+  "repo_id": "SYSPIN/vits_Hindi_Female",
+  "engine": "coqui-vits",
+  "voice": "preset",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {
+   "hi": [
+    "female",
+    "male"
+   ]
+  },
+  "license": "mit (u)",
+  "note": "Loads SYSPIN/vits_Hindi_Female + _Male (Coqui ckpts). Do NOT use tts_vits_coquiai_* TorchScript twins: x_lengths traced as constant 141, truncates every longer sentence. coqui-tts env pinned torch 2.8.",
+  "reason": "",
+  "checked_at": 1791387219.7568235
+ },
+ {
+  "name": "AI4Bharat-IndicTTS",
+  "slug": "AI4Bharat-IndicTTS",
+  "status": "ok",
+  "repo_id": "AI4Bharat/Indic-TTS-hi",
+  "engine": "coqui-fastpitch",
+  "voice": "preset",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {
+   "hi": [
+    "female",
+    "male"
+   ]
+  },
+  "license": "mit",
+  "note": "FastPitch+HiFiGAN from GitHub release v1-checkpoints-release/hi.zip, auto-downloaded to <HF_HOME>/../extra. PSEUDO hub id: solver assert_hub_download_access treats repo-not-found (401) as gated and quarantines -> needs a solver bypass for non-Hub ids before smoke/run.",
+  "reason": "",
+  "checked_at": 1791387219.7568254
+ },
+ {
+  "name": "Thiva-Indic",
+  "slug": "Thiva-Indic",
+  "status": "ok",
+  "repo_id": "Cortiqa/Thiva-indic",
+  "engine": "parler",
+  "voice": "preset",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {
+   "hi": [
+    "Rohit",
+    "Divya",
+    "Aman",
+    "Rani"
+   ]
+  },
+  "license": "apache-2.0",
+  "note": "FP16 Indic-Parler-TTS derivative (ungated). Isolated py3.11 parler-tts env. Gender-only captions dropped (CER 0.29); noisy/distant captions dropped. Batch-32 throughput measured 4.6x-29.5x depending on GPU contention from other agents.",
+  "reason": "",
+  "checked_at": 1791387219.7568276
+ },
+ {
+  "name": "Rumik-OSS-1",
+  "slug": "Rumik-OSS-1",
+  "status": "ok",
+  "repo_id": "rumik-ai/rumik-oss-1",
+  "engine": "rumik-mimi",
+  "voice": "preset",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {
+   "hi": [
+    "Ira",
+    "Aisha",
+    "Siya",
+    "Zoya"
+   ]
+  },
+  "license": "cc-by-nc-4.0",
+  "note": "3B Cohere2+Mimi, main venv, trust_remote_code. Custom batched loop with per-row stop. Descriptions (tone/pace) vary deterministically.",
+  "reason": "",
+  "checked_at": 1791387219.7568293
+ },
+ {
+  "name": "Kokoro",
+  "slug": "Kokoro",
+  "status": "ok",
+  "repo_id": "hexgrad/Kokoro-82M",
+  "engine": "kokoro",
+  "voice": "preset",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {
+   "hi": [
+    "hf_alpha",
+    "hf_beta",
+    "hm_omega",
+    "hm_psi"
+   ]
+  },
+  "license": "apache-2.0",
+  "note": "HINDI_VOICES added; old smoke 763x @12 inst",
+  "reason": "",
+  "checked_at": 1791387219.7568314
+ },
+ {
+  "name": "Chatterbox-Multilingual",
+  "slug": "Chatterbox-Multilingual",
+  "status": "ok",
+  "repo_id": "ResembleAI/chatterbox",
+  "engine": "chatterbox",
+  "voice": "clone",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {},
+  "license": "mit",
+  "note": "recipe now builds V3 (t3_mtl23ls_v3+s3gen_v3) by default; AXORY_CHATTERBOX_MTL=v2 for legacy. V2 CER 0.13 avg with one hallucinated tail. Throughput measured under heavy CPU contention; old smoke 29.5x @16 inst. Loads English model too (probe uses Auto)",
+  "reason": "",
+  "checked_at": 1791387219.7568333
+ },
+ {
+  "name": "Chatterbox-Multilingual-hi",
+  "slug": "Chatterbox-Multilingual-hi",
+  "status": "ok",
+  "repo_id": "ResembleAI/Chatterbox-Multilingual-hi",
+  "engine": "chatterbox",
+  "voice": "clone",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {},
+  "license": "mit",
+  "note": "NEW row: dedicated Hindi finetune, best Chatterbox Hindi quality. Served by ResembleAI_chatterbox.py (t3_hi + s3gen_v3, ve/conds/tokenizer from base repo)",
+  "reason": "",
+  "checked_at": 1791387219.7568347
+ },
+ {
+  "name": "OmniVoice",
+  "slug": "OmniVoice",
+  "status": "ok",
+  "repo_id": "k2-fsa/OmniVoice",
+  "engine": "omnivoice",
+  "voice": "clone",
+  "needs_ref_text": true,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {},
+  "license": "cc-by-nc (weights)",
+  "note": "no change needed; old smoke 76.6x @8 inst x batch4",
+  "reason": "",
+  "checked_at": 1791387219.7568374
+ },
+ {
+  "name": "Supertonic-3",
+  "slug": "Supertonic-3",
+  "status": "ok",
+  "repo_id": "Supertone/supertonic-3",
+  "engine": "onnx",
+  "voice": "preset",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {
+   "hi": [
+    "F1",
+    "F2",
+    "F3",
+    "F4",
+    "F5",
+    "M1",
+    "M2",
+    "M3",
+    "M4",
+    "M5"
+   ]
+  },
+  "license": "openrail",
+  "note": "hi supported; CPU-only (2 threads/inst), HINDI_VOICES added; old smoke 98.7x @24 inst",
+  "reason": "",
+  "checked_at": 1791387219.7568393
+ },
+ {
+  "name": "MMS-TTS",
+  "slug": "MMS-TTS",
+  "status": "ok",
+  "repo_id": "facebook/mms-tts",
+  "engine": "mms",
+  "voice": "preset",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {},
+  "license": "cc-by-nc-4.0",
+  "note": "uses facebook/mms-tts-hin; single voice",
+  "reason": "",
+  "checked_at": 1791387219.756841
+ },
+ {
+  "name": "Piper",
+  "slug": "Piper",
+  "status": "ok",
+  "repo_id": "rhasspy/piper-voices",
+  "engine": "piper",
+  "voice": "preset",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {
+   "hi": [
+    "hi_IN-pratham-medium",
+    "hi_IN-priyamvada-medium",
+    "hi_IN-rohan-medium"
+   ]
+  },
+  "license": "mit",
+  "note": "recipe now honours voice_id = catalogue key; only medium quality exists for hi; CPU",
+  "reason": "",
+  "checked_at": 1791387219.7568426
+ },
+ {
+  "name": "Dots-TTS",
+  "slug": "Dots-TTS",
+  "status": "ok",
+  "repo_id": "dots-studio/dots.tts-soar",
+  "engine": "dotstts",
+  "voice": "clone",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {},
+  "license": "apache-2.0",
+  "note": "Hindi works (old catalog omitted hi); old smoke 12x @8 inst",
+  "reason": "",
+  "checked_at": 1791387219.756844
+ },
+ {
+  "name": "KokoClone",
+  "slug": "KokoClone",
+  "status": "ok",
+  "repo_id": "PatnaikAshish/kokoclone",
+  "engine": "onnx",
+  "voice": "clone",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {},
+  "license": "apache-2.0",
+  "note": "WEAK: CER 0.30-0.47 (accented/garbled Hindi); give low hours or drop",
+  "reason": "",
+  "checked_at": 1791387219.7568462
+ },
+ {
+  "name": "Fish-Audio-S2-Pro",
+  "slug": "Fish-Audio-S2-Pro",
+  "status": "ok",
+  "repo_id": "fishaudio/s2-pro",
+  "engine": "fish",
+  "voice": "clone",
+  "needs_ref_text": true,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {},
+  "license": "fish research (NC)",
+  "note": "hi in card; very slow: old smoke 0.72x @4 inst",
+  "reason": "",
+  "checked_at": 1791387219.7568483
+ },
+ {
+  "name": "Voxtral-TTS",
+  "slug": "Voxtral-TTS",
+  "status": "ok",
+  "repo_id": "mistralai/Voxtral-4B-TTS-2603",
+  "engine": "vllm-omni",
+  "voice": "preset",
+  "needs_ref_text": false,
+  "languages": [
+   "hi"
+  ],
+  "language_source": "curated",
+  "voices": {
+   "hi": [
+    "hi_female",
+    "hi_male"
+   ]
+  },
+  "license": "cc-by-nc-4.0",
+  "note": "only 2 Hindi presets (recipe rejects other-language voices for hi); vLLM grabs GPU memory fraction - test when GPU is free; host nvcc is 12.6 (flashinfer JIT may fail on sm_120); old smoke 156x",
+  "reason": "",
+  "checked_at": 1791387219.7568502
+ }
+]
